@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.search
 
+import app.roll.gallery.ui.theme.searchBar
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -188,7 +189,7 @@ private fun SearchField(
     onSearch: () -> Unit,
     modifier: Modifier,
 ) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = modifier.height(56.dp)) {
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.searchBar, modifier = modifier.height(56.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.padding(start = 4.dp)) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back))
