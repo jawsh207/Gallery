@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. Each section becomes that release's notes.
 
+## 0.4.1
+
+### Look
+- Colours now match your phone's Settings app: pages are a shade deeper, so cards stand out from them.
+- Search bars are white in light mode, like the one in Settings. Dark mode keeps its search bar as before.
+
 ## 0.4.0
 
 ### Home screen
