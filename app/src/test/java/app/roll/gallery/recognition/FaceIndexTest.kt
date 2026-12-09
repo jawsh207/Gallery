@@ -21,6 +21,22 @@ class FaceIndexTest {
     }
 
     @Test
+    fun animalsAndTheCheckRoundTrip() {
+        val face = StoredFace(0.1f, 0.25f, 0.2f, 0.3f, floatArrayOf(0.5f, -0.5f))
+        val entry = FaceEntry(7, 1, listOf(face, face.copy(animal = true)))
+        assertEquals(entry, parseFaceLine(formatFaceLine(entry)))
+        val unchecked = entry.copy(checked = false)
+        assertEquals(unchecked, parseFaceLine(formatFaceLine(unchecked)))
+    }
+
+    @Test
+    fun linesFromBeforeTheCheckAreLookedAtAgain() {
+        val old = formatFaceLine(FaceEntry(7, 1, listOf(StoredFace(0.1f, 0.2f, 0.3f, 0.4f, floatArrayOf(1f))))).removeSuffix("\tc")
+        assertEquals(false, parseFaceLine(old)!!.checked)
+        assertEquals(true, parseFaceLine("7\t1\t")!!.checked)
+    }
+
+    @Test
     fun damagedFacesAreSkipped() {
         assertEquals(emptyList<StoredFace>(), parseFaceLine("7\t1\t0.1,0.2:AAAA nonsense")!!.faces)
         assertNull(parseFaceLine("x\t1\t"))

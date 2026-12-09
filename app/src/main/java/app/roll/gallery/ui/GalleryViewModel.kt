@@ -38,6 +38,11 @@ import app.roll.gallery.recognition.sortIntoThings
 import app.roll.gallery.recognition.FaceEntry
 import app.roll.gallery.recognition.FaceIndex
 import app.roll.gallery.recognition.PeopleNames
+import app.roll.gallery.recognition.FaceMark
+import app.roll.gallery.recognition.PeopleEdits
+import app.roll.gallery.recognition.PeopleEditsStore
+import app.roll.gallery.recognition.migrateNames
+import app.roll.gallery.recognition.markOf
 import app.roll.gallery.recognition.Person
 import app.roll.gallery.recognition.buildPeople
 import app.roll.gallery.recognition.searchableText
@@ -60,6 +65,8 @@ import app.roll.gallery.data.AppSettings
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import app.roll.gallery.data.readCameraDetails
 import app.roll.gallery.util.contentChanges
 import kotlinx.coroutines.Dispatchers
@@ -134,10 +141,15 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     private val textIndex = TextIndex(app)
     private val faceIndex = FaceIndex(app)
     private val peopleNames = PeopleNames(app)
+    private val peopleEditsStore = PeopleEditsStore(app)
+    // Corrections are saved one at a time, and each save writes the newest, so a quick second
+    // change can't be overwritten by the first.
+    private val editSaving = Mutex()
     private val _photoText = MutableStateFlow<Map<Long, String>>(emptyMap())
     private val _textAsRead = MutableStateFlow<Map<Long, String>>(emptyMap())
     private val _faces = MutableStateFlow<Map<Long, FaceEntry>>(emptyMap())
-    private val _names = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val _edits = MutableStateFlow(PeopleEdits())
+    @Volatile private var editsLoaded = false
 
     /** The text read in each photo so far, lower-cased for searching, by photo id (Gallery Plus). */
     val photoText: StateFlow<Map<Long, String>> = _photoText
@@ -148,10 +160,13 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     /** The faces found so far, by photo id, including photos found to have none (Gallery Plus). */
     val faces: StateFlow<Map<Long, FaceEntry>> = _faces
 
-    /** Everyone found in the photos, worked out again whenever faces or names change (Gallery Plus). */
-    val people: StateFlow<List<Person>> = combine(_faces, _names) { faces, names -> faces to names }
+    /** The corrections made to People: tags, names, "not them" and "not a person" (Gallery Plus). */
+    val peopleEdits: StateFlow<PeopleEdits> = _edits
+
+    /** Everyone found in the photos, worked out again whenever faces or corrections change (Gallery Plus). */
+    val people: StateFlow<List<Person>> = combine(_faces, _edits) { faces, edits -> faces to edits }
         .debounce(300)
-        .map { (faces, names) -> buildPeople(faces, names) }
+        .map { (faces, edits) -> buildPeople(faces, edits) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -285,14 +300,77 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setAskedNotifications() }
     }
 
-    /** Gives [person] a [name], or takes it away when blank. */
-    fun renamePerson(person: Person, name: String) {
-        viewModelScope.launch {
-            val names = app.roll.gallery.recognition.renamePerson(_names.value, person, name)
-            withContext(Dispatchers.IO) { peopleNames.save(names) }
-            _names.value = names
+    /**
+     * Applies a correction to People: [change] gets the current corrections and faces and returns
+     * the new corrections and a result. The new corrections take effect at once and are saved in
+     * the background; the result (usually the person's id, their key from now on) is returned.
+     */
+    private fun <T> editPeople(change: (PeopleEdits, Map<Long, FaceEntry>) -> Pair<PeopleEdits, T>): T {
+        // A change before the saved corrections were read must not save over them.
+        if (!editsLoaded) {
+            _edits.value = peopleEditsStore.load()
+            editsLoaded = true
+        }
+        val (edits, result) = change(_edits.value, _faces.value)
+        _edits.value = edits
+        viewModelScope.launch(Dispatchers.IO) { editSaving.withLock { peopleEditsStore.save(_edits.value) } }
+        return result
+    }
+
+    /** Gives [person] a [name], or takes it away when blank. Returns their key from now on. */
+    fun renamePerson(person: Person, name: String): String =
+        editPeople { edits, faces -> app.roll.gallery.recognition.renamePerson(edits, faces, person, name) }
+
+    /** The face [index] of photo [photoId], for tagging; null if it's gone. */
+    private fun mark(photoId: Long, index: Int): FaceMark? = markOf(_faces.value, "$photoId#$index")
+
+    /** Tags face [index] of photo [photoId] as [person]. */
+    fun tagFace(photoId: Long, index: Int, person: Person) {
+        val mark = mark(photoId, index) ?: return
+        editPeople { edits, faces ->
+            val (withId, id) = app.roll.gallery.recognition.ensureId(edits, faces, person)
+            app.roll.gallery.recognition.tagFaces(withId, listOf(mark), id) to Unit
         }
     }
+
+    /** Tags face [index] of photo [photoId] as someone new called [name]. */
+    fun tagFaceAsNew(photoId: Long, index: Int, name: String) {
+        val mark = mark(photoId, index) ?: return
+        editPeople { edits, _ -> app.roll.gallery.recognition.tagAsNewPerson(edits, listOf(mark), name) }
+    }
+
+    /** Says face [index] of photo [photoId] isn't a person (a pet, a statue, a poster). */
+    fun markNotAPerson(photoId: Long, index: Int) {
+        val mark = mark(photoId, index) ?: return
+        editPeople { edits, _ -> app.roll.gallery.recognition.markNotAPerson(edits, listOf(mark)) to Unit }
+    }
+
+    /** Takes back what was said about face [index] of photo [photoId], so it's grouped automatically again. */
+    fun untagFace(photoId: Long, index: Int) {
+        val mark = mark(photoId, index) ?: return
+        editPeople { edits, _ -> app.roll.gallery.recognition.untagFaces(edits, listOf(mark)) to Unit }
+    }
+
+    /** Takes [person] out of [photoIds]: those faces aren't them. Returns their key from now on. */
+    fun removeFromPerson(person: Person, photoIds: Set<Long>): String =
+        editPeople { edits, faces -> app.roll.gallery.recognition.removeFromPerson(edits, faces, person, photoIds) }
+
+    /** Moves [person]'s faces in [photoIds] to [target], or to someone new called [newName] when [target] is null. */
+    fun moveToPerson(person: Person, photoIds: Set<Long>, target: Person?, newName: String) {
+        editPeople { edits, faces ->
+            val marks = person.faceKeys.filter { it.substringBefore('#').toLongOrNull() in photoIds }.mapNotNull { markOf(faces, it) }
+            if (target != null) {
+                val (withId, id) = app.roll.gallery.recognition.ensureId(edits, faces, target)
+                app.roll.gallery.recognition.tagFaces(withId, marks, id) to Unit
+            } else {
+                app.roll.gallery.recognition.tagAsNewPerson(edits, marks, newName).first to Unit
+            }
+        }
+    }
+
+    /** Joins [from] into [into], as one person. Returns [into]'s key from now on. */
+    fun mergePeople(from: Person, into: Person): String =
+        editPeople { edits, faces -> app.roll.gallery.recognition.mergePeople(edits, faces, from, into) }
 
     /** Re-reads what the background work has found (text, faces and names). */
     fun refreshRecognition() {
@@ -302,8 +380,20 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
                 val text = textIndex.load()
                 _textAsRead.value = text.mapValues { (_, entry) -> entry.text }.filterValues { it.isNotBlank() }
                 _photoText.value = text.mapValues { (_, entry) -> entry.text.lowercase() }
-                _faces.value = faceIndex.load()
-                _names.value = peopleNames.load()
+                val faces = faceIndex.load()
+                _faces.value = faces
+                // Names saved before tagging existed become tags once their faces can be found.
+                val old = peopleNames.load()
+                // The file is read once; after that the corrections in memory are the newest.
+                val first = !editsLoaded
+                val current = if (first) editSaving.withLock { peopleEditsStore.load() } else _edits.value
+                editsLoaded = true
+                val (edits, left) = migrateNames(current, faces, old)
+                if (left.size != old.size) {
+                    editSaving.withLock { peopleEditsStore.save(edits) }
+                    peopleNames.save(left)
+                }
+                if (first || edits != current) _edits.value = edits
                 _described.value = descriptionIndex.load().mapValues { it.value.second }
             }
             lastDescription = null

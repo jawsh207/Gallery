@@ -14,6 +14,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Face
+import androidx.compose.material.icons.outlined.MergeType
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +48,7 @@ import app.roll.gallery.image.FaceCrop
 import app.roll.gallery.recognition.Person
 import app.roll.gallery.ui.GalleryViewModel
 import app.roll.gallery.ui.collections.BackButton
+import app.roll.gallery.ui.components.BarAction
 import app.roll.gallery.ui.components.SelectionBottomBar
 import app.roll.gallery.ui.components.SelectionTopBar
 import app.roll.gallery.ui.components.TextInputDialog
@@ -104,9 +108,11 @@ fun PeopleRow(people: List<Person>, photosById: Map<Long, Media>, onOpen: (Perso
 
 /**
  * One person's photos (Gallery Plus), in the usual grid with the usual selecting, and their name
- * in the top bar with a button to give or change it. People are worked out again as photos are
- * looked at, so the person is found by [personKey]; naming them can change their key, which
- * [onKeyChange] reports, and if they can no longer be found the screen closes.
+ * in the top bar with buttons to give or change it and to join them with another person (when
+ * one person was split in two). Selected photos can be taken out of this person ("Not them") or
+ * moved to someone else. People are worked out again as photos are looked at, so the person is
+ * found by [personKey]; correcting them can change their key, which [onKeyChange] reports, and
+ * if they can no longer be found the screen closes.
  */
 @Composable
 fun PersonScreen(
@@ -133,8 +139,17 @@ fun PersonScreen(
     val selected = items.filter { it.id in selectedIds }
     val selecting = selected.isNotEmpty()
     BackHandler(enabled = selecting) { selectedIds = emptySet() }
-    val actions = libraryActions(viewModel, library, selected, onDone = { selectedIds = emptySet() })
     var naming by remember { mutableStateOf(false) }
+    var merging by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
+    val photosById = remember(library.items) { library.items.associateBy { it.id } }
+    val actions = listOf(
+        BarAction(Icons.Outlined.PersonRemove, stringResource(R.string.person_not_them)) {
+            onKeyChange(viewModel.removeFromPerson(person, selectedIds))
+            selectedIds = emptySet()
+        },
+        BarAction(Icons.Outlined.PersonAdd, stringResource(R.string.person_move)) { moving = true },
+    ) + libraryActions(viewModel, library, selected, onDone = { selectedIds = emptySet() }, withAlbum = false)
 
     Scaffold(
         topBar = {
@@ -156,6 +171,9 @@ fun PersonScreen(
                     actions = {
                         IconButton(onClick = { naming = true }) {
                             Icon(Icons.Outlined.Edit, stringResource(R.string.person_rename))
+                        }
+                        IconButton(onClick = { merging = true }) {
+                            Icon(Icons.Outlined.MergeType, stringResource(R.string.person_merge))
                         }
                     },
                 )
@@ -182,11 +200,46 @@ fun PersonScreen(
             fieldLabel = stringResource(R.string.person_name),
             onConfirm = { name ->
                 naming = false
-                viewModel.renamePerson(person, name)
-                // A named person is known by their first face from now on.
-                onKeyChange(person.faceKeys.first())
+                // A named person is known by their id from now on.
+                onKeyChange(viewModel.renamePerson(person, name))
             },
             onDismiss = { naming = false },
+        )
+    }
+    if (merging) {
+        PersonPicker(
+            title = stringResource(R.string.person_merge_title),
+            people = people,
+            photosById = photosById,
+            exclude = person,
+            onPick = { pick ->
+                merging = false
+                when (pick) {
+                    is PersonPick.Existing -> onKeyChange(viewModel.mergePeople(person, pick.person))
+                    // "Someone new" here just names them.
+                    is PersonPick.New -> onKeyChange(viewModel.renamePerson(person, pick.name))
+                    else -> {}
+                }
+            },
+            onDismiss = { merging = false },
+        )
+    }
+    if (moving) {
+        PersonPicker(
+            title = stringResource(R.string.person_move_title),
+            people = people,
+            photosById = photosById,
+            exclude = person,
+            onPick = { pick ->
+                moving = false
+                when (pick) {
+                    is PersonPick.Existing -> viewModel.moveToPerson(person, selectedIds, pick.person, "")
+                    is PersonPick.New -> viewModel.moveToPerson(person, selectedIds, null, pick.name)
+                    else -> {}
+                }
+                selectedIds = emptySet()
+            },
+            onDismiss = { moving = false },
         )
     }
 }

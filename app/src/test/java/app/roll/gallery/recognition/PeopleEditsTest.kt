@@ -1,0 +1,59 @@
+package app.roll.gallery.recognition
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PeopleEditsTest {
+    private val alice = normalized(floatArrayOf(1f, 0f, 0f))
+    private val bob = normalized(floatArrayOf(0f, 1f, 0f))
+    private fun face(embedding: FloatArray) = StoredFace(0f, 0f, 0.1f, 0.1f, embedding)
+    private val faces = mapOf(1L to FaceEntry(1, 0, listOf(face(alice), face(bob))))
+
+    @Test
+    fun editsRoundTrip() {
+        val edits = PeopleEdits(
+            tags = listOf(FaceTag(FaceMark(1, alice), "p1")),
+            names = mapOf("p1" to "Alice\tSmith"),
+            notThem = listOf(FaceTag(FaceMark(1, bob), "p1")),
+            nobody = listOf(FaceMark(2, bob)),
+        )
+        val back = parseEdits(formatEdits(edits))
+        assertEquals(edits.copy(names = mapOf("p1" to "Alice Smith")), back)
+        assertEquals(PeopleEdits(), parseEdits("tag\tx\tAAAA\tp1\nnonsense\n"))
+    }
+
+    @Test
+    fun facesAreFoundAgainByFingerprint() {
+        assertEquals("1#1", resolveMark(faces, FaceMark(1, bob)))
+        // The photo was edited and its faces came out in the other order.
+        val swapped = mapOf(1L to FaceEntry(1, 5, listOf(face(bob), face(alice))))
+        assertEquals("1#0", resolveMark(swapped, FaceMark(1, bob)))
+        assertNull(resolveMark(faces, FaceMark(1, normalized(floatArrayOf(0f, 0f, 1f)))))
+        assertNull(resolveMark(faces, FaceMark(9, bob)))
+    }
+
+    @Test
+    fun taggingReplacesWhatWasSaidBefore() {
+        val mark = FaceMark(1, bob)
+        val nobody = markNotAPerson(PeopleEdits(), listOf(mark))
+        val tagged = tagFaces(nobody, listOf(mark), "p1")
+        assertEquals(emptyList<FaceMark>(), tagged.nobody)
+        assertEquals(listOf(FaceTag(mark, "p1")), tagged.tags)
+        assertEquals(PeopleEdits(), untagFaces(tagged, listOf(mark)))
+    }
+
+    @Test
+    fun oldNamesAreTakenOver() {
+        val (edits, left) = migrateNames(PeopleEdits(), faces, mapOf("1#1" to "Bob", "9#0" to "Gone"))
+        assertEquals(mapOf("9#0" to "Gone"), left)
+        val bobs = buildPeople(faces, edits).single { it.name == "Bob" }
+        assertEquals(listOf("1#1"), bobs.faceKeys)
+    }
+
+    @Test
+    fun newIdsDontClash() {
+        val edits = PeopleEdits(names = mapOf("p5" to "A", "p6" to "B"))
+        assertEquals("p7", newPersonId(edits, now = 5))
+    }
+}

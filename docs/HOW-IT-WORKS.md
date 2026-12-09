@@ -67,7 +67,9 @@ lost too much accuracy, so they stay as they are.
 | Editor | Cropping, turning, Enhance and adjustments, filters and moods, Markup, then saving | `ui/editor/EditorScreen.kt`, `EditCanvas.kt`, `Markup.kt` |
 | Video editor | Trimming, turning, cutting to a shape, speed, removing sound, saving a frame | `ui/editor/VideoEditor.kt` |
 | Locked folder | Photos and videos hidden behind the screen lock | `ui/locked/LockedScreen.kt` |
-| Person | One person's photos, and giving them a name (Plus) | `ui/people/People.kt` |
+| Person | One person's photos, giving them a name, joining them with another person, and taking photos out of them or moving them to someone else (Plus) | `ui/people/People.kt` |
+| People in this photo | Every face found in a photo, and saying who each one is (Plus) | `ui/people/FacesInPhoto.kt` |
+| Choosing a person | The list of people to tag a face as, with Someone new and Not a person | `ui/people/PersonPicker.kt` |
 | Details sheet | When it was taken, file, folder, size and camera settings | `ui/viewer/InfoSheet.kt` |
 | Photo frame setup | Choosing where a Photo frame widget takes its photos from | `widgets/FrameSetupActivity.kt` |
 
@@ -132,16 +134,32 @@ so it can have small mistakes.
 in every photo (not videos, never the Locked folder), on the phone. YuNet finds each face and
 where its eyes, nose and mouth are; the face is turned and scaled so those land in the same
 places every time, and SFace turns it into a "fingerprint" of 128 numbers that comes out
-similar for the same person. Only the face's box and fingerprint are kept, in a file in
+similar for the same person. The face finder sometimes takes a dog's or cat's face for a
+person's, so each face is also cut out and shown to the description model (the one behind
+search by description), which compares it with phrases for a person's face and an animal's;
+ones that look more like an animal's are kept out of People. Photos looked at before this check
+existed are looked at once more. Only the face's box and fingerprint are kept, in a file in
 Gallery's private storage, never pictures of faces. Faces are then grouped: each joins the
-group whose average it's most like, if alike enough, or starts a new one. A group seen in at
-least three photos (or given a name) is a person, shown as a round picture at the top of
-Collections. Tapping one shows their photos; the pencil gives them a name, and searching that
-name finds their photos. Grouping is redone as more photos are looked at, and a name stays with
-the face it was given on. The same person may sometimes be split into two people, or two
-lookalikes joined; there's no merging or splitting yet. Settings → Text and people → Find
-people shows how far it's got and can turn it off, which forgets the faces found but keeps the
-names.
+group whose average it's most like, if alike enough, or starts a new one, and someone is only
+counted once in a photo. A group seen in at least three photos (or named or tagged) is a person,
+shown as a round picture at the top of Collections. Tapping one shows their photos; the pencil
+gives them a name, and searching that name finds their photos. Grouping is redone as more
+photos are looked at.
+
+Mistakes can be corrected, and the corrections are applied every time people are worked out.
+In the viewer's menu, People in this photo lists every face found in the photo with who it is;
+tapping a face lets you choose a person, Someone new, Not a person, or Let Gallery decide (which
+takes back what was said about it). Every face in a photo can be tagged as a different person.
+A tagged face stays with that person, and the faces most like it follow it there. On a person's
+page, the merge button joins them with another person (when one person was split in two), and
+selected photos can be taken out of them (Not them: those faces are kept away from this person
+from now on) or moved to someone else. Anything marked Not a person is left out, along with
+faces very like it, so marking a pet once or twice clears it out of People. Corrections are kept
+in a file in Gallery's private storage, remembering each face by its photo and fingerprint so a
+tag still finds its face after the photo is edited; names from before tagging existed are taken
+over the first time. The models themselves don't change: they learn nothing, but the
+corrections steer them. Settings → Text and people → Find people shows how far it's got and can
+turn it off, which forgets the faces found but keeps names and tags.
 
 **Text in photos (Gallery Plus).** In the background, Gallery Plus reads the text in every
 photo (not videos, and never the Locked folder) with its built-in models, on the phone: the
@@ -458,8 +476,10 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 | Loading a model with its number of processor cores (Plus) | `app/src/plus/.../recognition/Sessions.kt` |
 | Finding faces and fingerprinting them (Plus) | `app/src/plus/.../recognition/YuNetFaceFinder.kt`, `recognition/FaceFinder.kt` |
 | Reading the face finder's output, straightening faces, comparing and grouping them | `recognition/FaceMath.kt` |
-| The file of faces found, and people's names | `recognition/FaceIndex.kt` |
-| Turning faces into people, naming them, making names searchable | `recognition/People.kt` |
+| The file of faces found, and reading names saved by older versions | `recognition/FaceIndex.kt` |
+| Turning faces into people with the corrections applied, what became of each face in a photo, making names searchable | `recognition/People.kt` |
+| Corrections to People (tags, names, not them, not a person), finding a tagged face again, and the file they're kept in | `recognition/PeopleEdits.kt` |
+| Checking faces for pets with the description model | `recognition/AnimalCheck.kt` |
 | Round face pictures | `image/Thumbnails.kt` |
 | Description fingerprints: storing, comparing, picking best matches | `recognition/Descriptions.kt` |
 | Sorting photos into Things | `recognition/Things.kt`, `ui/collections/Things.kt` |
@@ -479,6 +499,6 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 
 ## Tests
 
-The rules that don't need a phone (day and month grouping, header wording, album order, search matching, pick requests, album names and folders, memories, motion photo metadata, the text finder's boxes and reader's characters, the text file's lines, face finding, straightening, grouping and naming, the faces file's lines, description fingerprints and matching, sorting into Things, the word-piece splitter (checked against CLIP's own when the Plus models are built), duplicate fingerprints and grouping, collage layouts, gaps and crops, video trim, speed and crop maths, stacks, animation timing, the Collections tiles' order, Screenshots and Recently added, editing maths and saved-file names, highlights, shadows and Enhance, where locked items go back to, the
+The rules that don't need a phone (day and month grouping, header wording, album order, search matching, pick requests, album names and folders, memories, motion photo metadata, the text finder's boxes and reader's characters, the text file's lines, face finding, straightening, grouping and naming, tags, merging, Not them and Not a person, finding a tagged face again, the pet check's choice and crop, the faces and corrections files' lines, description fingerprints and matching, sorting into Things, the word-piece splitter (checked against CLIP's own when the Plus models are built), duplicate fingerprints and grouping, collage layouts, gaps and crops, video trim, speed and crop maths, stacks, animation timing, the Collections tiles' order, Screenshots and Recently added, editing maths and saved-file names, highlights, shadows and Enhance, where locked items go back to, the
 drag-to-select range, number and size formatting, camera names, and the widgets' choices of memory and photo) have tests in `app/src/test/`.
 They run before every build.

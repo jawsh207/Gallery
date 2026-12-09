@@ -74,6 +74,10 @@ store, so other apps see the same favorites and trash.
 - **Copy text (Gallery Plus):** see and copy the text read in a photo, from the viewer's menu.
 - **People (Gallery Plus):** finds faces in your photos on the phone and groups them into
   people at the top of Collections. Name someone and search their name to find their photos.
+  Tag every face in a photo from the viewer's menu (People in this photo), join two people who
+  are the same, or take photos out of someone or move them to someone else. Faces that are
+  really pets are spotted and kept out, and anything marked "Not a person" stays out along
+  with faces like it.
 - **Text in photos (Gallery Plus):** reads the text in your photos in the background, on the
   phone (by default only while charging), so search finds signs, receipts, screenshots and
   documents. Latin alphabet languages.

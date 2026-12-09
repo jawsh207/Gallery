@@ -147,32 +147,66 @@ const val SAME_PERSON = 0.42f
  * at least [threshold] alike, or starts a new person. Faces are taken in key order, so the
  * grouping comes out the same every time for the same faces. Biggest groups first.
  */
-fun groupFaces(faces: List<FaceRef>, threshold: Float = SAME_PERSON): List<List<FaceRef>> {
+fun groupFaces(faces: List<FaceRef>, threshold: Float = SAME_PERSON): List<List<FaceRef>> =
+    groupFaces(faces, emptyMap(), emptyMap(), threshold).map { it.faces }
+
+/** A group of faces taken to be one person; [id] is the person's id when it started from their tagged faces. */
+data class FaceGroup(val id: String?, val faces: List<FaceRef>)
+
+/**
+ * Groups faces into people, starting from what's known. [tagged] are the faces someone tagged,
+ * by person id: each person starts as their tagged faces. Then every other face in [faces] (in
+ * key order, so the result is the same each time) joins the person whose average face it's most
+ * like, if at least [threshold] alike, or starts a new person. A face never joins a person listed
+ * for it in [notThem] (by face key), nor a person already in the same photo: someone appears
+ * once in a photo. Biggest groups first.
+ */
+fun groupFaces(
+    faces: List<FaceRef>,
+    tagged: Map<String, List<FaceRef>>,
+    notThem: Map<String, Set<String>>,
+    threshold: Float = SAME_PERSON,
+): List<FaceGroup> {
+    val ids = ArrayList<String?>()
     val groups = ArrayList<MutableList<FaceRef>>()
     val centres = ArrayList<FloatArray>()
     val sums = ArrayList<FloatArray>()
-    for (face in faces.sortedWith(compareBy<FaceRef> { it.photoId }.thenBy { it.index })) {
+    val photos = ArrayList<MutableSet<Long>>()
+    fun start(id: String?, members: List<FaceRef>) {
+        val sum = FloatArray(members.first().embedding.size)
+        for (m in members) for (i in sum.indices) sum[i] += m.embedding[i]
+        ids += id
+        groups += members.toMutableList()
+        sums += sum
+        centres += normalized(sum)
+        photos += members.mapTo(HashSet()) { it.photoId }
+    }
+    for ((id, members) in tagged.entries.sortedBy { it.key }) if (members.isNotEmpty()) start(id, members)
+    val taken = tagged.values.flatten().toSet()
+    for (face in faces.filter { it !in taken }.sortedWith(compareBy<FaceRef> { it.photoId }.thenBy { it.index })) {
+        val refused = notThem[face.key].orEmpty()
         var best = -1
         var bestScore = threshold
         for (g in centres.indices) {
+            if (face.photoId in photos[g] || ids[g]?.let { it in refused } == true) continue
             val s = similarity(face.embedding, centres[g])
-            if (s >= bestScore) {
+            // On a tie the earlier person wins, so the result doesn't hang on list order.
+            if (s > bestScore || (best < 0 && s >= bestScore)) {
                 bestScore = s
                 best = g
             }
         }
         if (best < 0) {
-            groups += mutableListOf(face)
-            sums += face.embedding.copyOf()
-            centres += normalized(face.embedding)
+            start(null, listOf(face))
         } else {
             groups[best] += face
+            photos[best] += face.photoId
             val sum = sums[best]
             for (i in sum.indices) sum[i] += face.embedding[i]
             centres[best] = normalized(sum)
         }
     }
-    return groups.sortedByDescending { it.size }
+    return groups.indices.map { FaceGroup(ids[it], groups[it]) }.sortedByDescending { it.faces.size }
 }
 
 /** A fingerprint as text for the index file (128 floats, little-endian, base64). */

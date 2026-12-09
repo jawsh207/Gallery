@@ -32,7 +32,8 @@ import java.util.concurrent.TimeUnit
  * Looks at every photo that hasn't been looked at yet (or has changed since), in the
  * background: reads its text into the [TextIndex], finds its faces for the [FaceIndex], and
  * fingerprints it for searching by description in the [DescriptionIndex], whichever are turned
- * on. Newest photos go first. Each photo is decoded once and shared by the models that need
+ * on. Faces are also checked with the description model for animals' faces ([AnimalCheck]),
+ * which the face finder sometimes takes for people's. Newest photos go first. Each photo is decoded once and shared by the models that need
  * it, at a good size for text and faces, or small when only a description is needed. Only
  * the models with work left are loaded, and the cores are shared between them. Each model works through its own queue at its own pace, with a few
  * photos decoded ahead, so the quick ones aren't held up by the slow ones; each uses 2
@@ -72,7 +73,10 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
         }
 
         fun needsText(photo: Media) = readText && knownText[photo.id]?.modifiedAt != photo.modifiedAt
-        fun needsFaces(photo: Media) = findFaces && knownFaces[photo.id]?.modifiedAt != photo.modifiedAt
+        // Photos with faces found before the animal check existed are looked at once more.
+        fun needsFaces(photo: Media) = findFaces && knownFaces[photo.id].let {
+            it == null || it.modifiedAt != photo.modifiedAt || (!it.checked && Edition.HAS_DESCRIPTIONS)
+        }
         fun needsDescription(photo: Media) = describe && knownDescriptions[photo.id]?.first != photo.modifiedAt
         // Newest first: those are the photos most likely to be searched for.
         val queue = photos.filter { needsText(it) || needsFaces(it) || needsDescription(it) }.sortedByDescending { it.takenAt }
@@ -93,6 +97,12 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
         val finder = if (faceWork) Edition.faceFinder(context, share) else null
         val describer = if (describeWork) Edition.imageDescriber(context, share) else null
         if (reader == null && finder == null && describer == null) return Result.success()
+        // Faces are checked for animals with the description model: the one already loaded for
+        // descriptions if there is one (it can be used from two lanes at once), else its own.
+        val checkImages = if (finder != null) describer ?: runCatching { Edition.imageDescriber(context, share) }.getOrNull() else null
+        val animalCheck = checkImages?.let { images ->
+            runCatching { Edition.textDescriber(context)?.use { AnimalCheck(images, it) } }.getOrNull()
+        }
 
         val notifications = ScanNotification(context, queue.size)
         // A foreground job isn't stopped after Android's usual 10 minutes for background work.
@@ -121,7 +131,9 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
                     lane(lanes, { r.read(it) }) { done -> textIndex.append(done.map { (p, t) -> IndexEntry(p.id, p.modifiedAt, t.orEmpty()) }) }
                 }
                 val faces = finder?.let { f ->
-                    lane(lanes, { f.find(it) }) { done -> faceIndex.append(done.map { (p, found) -> FaceEntry(p.id, p.modifiedAt, found.orEmpty()) }) }
+                    lane(lanes, { bitmap -> f.find(bitmap).let { found -> animalCheck?.mark(bitmap, found) ?: found } }) { done ->
+                        faceIndex.append(done.map { (p, found) -> FaceEntry(p.id, p.modifiedAt, found.orEmpty(), checked = animalCheck != null) })
+                    }
                 }
                 val fingerprints = describer?.let { d ->
                     lane(lanes, { packFingerprint(d.describe(it)) }) { done -> descriptionIndex.append(done.map { (p, f) -> Triple(p.id, p.modifiedAt, f) }) }
@@ -161,6 +173,7 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
             reader?.close()
             finder?.close()
             describer?.close()
+            if (checkImages !== describer) checkImages?.close()
             notifications.cancel()
         }
         return Result.success()

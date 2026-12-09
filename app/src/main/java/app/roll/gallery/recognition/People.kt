@@ -1,12 +1,14 @@
 package app.roll.gallery.recognition
 
 /**
- * A person: a group of faces that look like the same someone. [key] identifies them while the
- * app is open (a face key, "photo#index"; the named face if they have a name). [cover] is their
- * clearest face, used for the round picture, in photo [coverPhoto].
+ * A person: a group of faces that look like the same someone. [id] is set once they've been
+ * named, tagged or corrected (see [PeopleEdits]); [key] identifies them while the app is open:
+ * their id, or for someone only grouped automatically, their first face's key ("photo#index").
+ * [cover] is their clearest face, used for the round picture, in photo [coverPhoto].
  */
 data class Person(
     val key: String,
+    val id: String?,
     val name: String?,
     val faceKeys: List<String>,
     val photoIds: Set<Long>,
@@ -14,24 +16,46 @@ data class Person(
     val cover: StoredFace,
 )
 
+/** How alike a face must be to one marked "not a person" to be left out with it (the same pet again). */
+const val LIKE_NOT_A_PERSON = 0.5f
+
 /**
- * Everyone in [faces] (by photo id): faces are grouped by [groupFaces], and a group becomes a
- * person if it appears in at least [minPhotos] photos or has been given a name. A group takes the
- * name ([names], by face key) of the first of its faces that has one. Named people come first,
- * then the rest by how many photos they're in.
+ * Everyone in [faces] (by photo id), with the corrections in [edits] applied. Tagged faces start
+ * their person; faces marked not a person, faces like them, and faces the scan took for an
+ * animal's are left out unless tagged; the rest are grouped by [groupFaces], kept away from
+ * anyone they were said not to be. A group is a person if it has an id (it was tagged) or
+ * appears in at least [minPhotos] photos. Named people come first, then the rest by how many
+ * photos they're in.
  */
-fun buildPeople(faces: Map<Long, FaceEntry>, names: Map<String, String>, minPhotos: Int = 3): List<Person> {
-    val refs = faces.values.flatMap { entry -> entry.faces.mapIndexed { i, f -> FaceRef(entry.id, i, f.embedding) } }
-    val people = groupFaces(refs).mapNotNull { group ->
-        val keys = group.map { it.key }
-        val named = keys.firstOrNull { it in names }
-        val photos = group.mapTo(LinkedHashSet()) { it.photoId }
-        if (named == null && photos.size < minPhotos) return@mapNotNull null
+fun buildPeople(faces: Map<Long, FaceEntry>, edits: PeopleEdits = PeopleEdits(), minPhotos: Int = 3): List<Person> {
+    val tagOf = HashMap<String, String>()
+    // Later tags win, so a face tagged twice belongs to the person it was tagged as last.
+    for (tag in edits.tags) resolveMark(faces, tag.face)?.let { tagOf[it] = tag.personId }
+    val notThem = HashMap<String, MutableSet<String>>()
+    for (tag in edits.notThem) resolveMark(faces, tag.face)?.let { notThem.getOrPut(it) { HashSet() } += tag.personId }
+    val nobody = edits.nobody.mapNotNullTo(HashSet()) { resolveMark(faces, it) }
+    val refs = ArrayList<FaceRef>()
+    val tagged = HashMap<String, MutableList<FaceRef>>()
+    for (entry in faces.values) entry.faces.forEachIndexed { i, face ->
+        val ref = FaceRef(entry.id, i, face.embedding)
+        val id = tagOf[ref.key]
+        when {
+            id != null -> tagged.getOrPut(id) { ArrayList() } += ref
+            face.animal || ref.key in nobody -> {}
+            edits.nobody.any { similarity(face.embedding, it.embedding) >= LIKE_NOT_A_PERSON } -> {}
+            else -> refs += ref
+        }
+    }
+    val people = groupFaces(refs, tagged, notThem).mapNotNull { group ->
+        val keys = group.faces.map { it.key }
+        val photos = group.faces.mapTo(LinkedHashSet()) { it.photoId }
+        if (group.id == null && photos.size < minPhotos) return@mapNotNull null
         // The biggest face is usually the clearest.
-        val best = group.maxBy { ref -> faces.getValue(ref.photoId).faces[ref.index].let { it.width * it.height } }
+        val best = group.faces.maxBy { ref -> faces.getValue(ref.photoId).faces[ref.index].let { it.width * it.height } }
         Person(
-            key = named ?: keys.first(),
-            name = named?.let { names.getValue(it) },
+            key = group.id ?: keys.first(),
+            id = group.id,
+            name = group.id?.let { edits.names[it] },
             faceKeys = keys,
             photoIds = photos,
             coverPhoto = best.photoId,
@@ -41,13 +65,33 @@ fun buildPeople(faces: Map<Long, FaceEntry>, names: Map<String, String>, minPhot
     return people.sortedWith(compareBy<Person> { it.name == null }.thenByDescending { it.photoIds.size })
 }
 
-/**
- * The names to keep after naming [person] [name] (blank removes it): every name already on any of
- * their faces is dropped, and the new one is kept on their first face.
- */
-fun renamePerson(names: Map<String, String>, person: Person, name: String): Map<String, String> {
-    val kept = names - person.faceKeys.toSet()
-    return if (name.isBlank()) kept else kept + (person.faceKeys.first() to name.trim())
+/** What became of one face in a photo, for tagging the faces in a photo one by one. */
+sealed interface FaceState {
+    /** Grouped with [person]; [tagged] if someone tagged it so. */
+    data class InPerson(val person: Person, val tagged: Boolean) : FaceState
+    /** Someone said it isn't a person, or it looks like one they said that of. */
+    data object NotAPerson : FaceState
+    /** The scan took it for an animal's face. */
+    data object Animal : FaceState
+    /** Not in anyone: someone seen in too few photos so far. */
+    data object Unsorted : FaceState
+}
+
+/** Each face found in photo [photoId], in order, with what became of it. */
+fun facesInPhoto(photoId: Long, faces: Map<Long, FaceEntry>, people: List<Person>, edits: PeopleEdits): List<Pair<StoredFace, FaceState>> {
+    val entry = faces[photoId] ?: return emptyList()
+    val taggedKeys = edits.tags.filter { it.face.photoId == photoId }.mapNotNullTo(HashSet()) { resolveMark(faces, it.face) }
+    val nobody = edits.nobody.filter { it.photoId == photoId }.mapNotNullTo(HashSet()) { resolveMark(faces, it) }
+    return entry.faces.mapIndexed { i, face ->
+        val key = "$photoId#$i"
+        val person = people.firstOrNull { key in it.faceKeys }
+        face to when {
+            person != null -> FaceState.InPerson(person, key in taggedKeys)
+            key in nobody || edits.nobody.any { similarity(face.embedding, it.embedding) >= LIKE_NOT_A_PERSON } -> FaceState.NotAPerson
+            face.animal -> FaceState.Animal
+            else -> FaceState.Unsorted
+        }
+    }
 }
 
 /**

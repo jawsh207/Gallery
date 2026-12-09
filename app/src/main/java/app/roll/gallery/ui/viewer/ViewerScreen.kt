@@ -77,6 +77,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import app.roll.gallery.R
+import app.roll.gallery.ui.people.FacesInPhotoSheet
+import androidx.compose.material.icons.outlined.Face
 import app.roll.gallery.data.Library
 import app.roll.gallery.data.MediaSet
 import app.roll.gallery.data.itemsIn
@@ -221,6 +223,10 @@ fun ViewerScreen(
     var wallpaper by remember { mutableStateOf(false) }
     var editingDate by remember { mutableStateOf(false) }
     var showingText by remember { mutableStateOf(false) }
+    // Gallery Plus: the faces found in this photo, to tag. Never in the Locked folder or trash.
+    var showingFaces by remember { mutableStateOf(false) }
+    val faces by viewModel.faces.collectAsStateWithLifecycle()
+    val hasFaces = set != MediaSet.Locked && set != MediaSet.Trash && !current.isVideo && faces[current.id]?.faces?.isNotEmpty() == true
     val textAsRead by viewModel.textAsRead.collectAsStateWithLifecycle()
     val textHere = textAsRead[current.id]
     var newDate by remember { mutableStateOf<Long?>(null) }
@@ -241,6 +247,7 @@ fun ViewerScreen(
         if (textHere != null) {
             add(BarAction(Icons.AutoMirrored.Outlined.TextSnippet, stringResource(R.string.photo_text)) { showingText = true })
         }
+        if (hasFaces) add(BarAction(Icons.Outlined.Face, stringResource(R.string.people_in_photo)) { showingFaces = true })
         if (set is MediaSet.Album) {
             add(BarAction(Icons.Outlined.PhotoAlbum, stringResource(R.string.album_use_as_cover)) { viewModel.setAlbumCover(current) })
         }
@@ -318,6 +325,9 @@ fun ViewerScreen(
             AddToAlbumSheet(viewModel, library, listOf(current), onDismiss = { addingToAlbum = false }, onDone = { addingToAlbum = false })
         }
         if (showingText && textHere != null) PhotoTextDialog(textHere) { showingText = false }
+        if (showingFaces && hasFaces) {
+            FacesInPhotoSheet(viewModel, current, remember(library.items) { library.items.associateBy { it.id } }) { showingFaces = false }
+        }
         if (editingDate) {
             EditDateDialog(
                 takenAt = current.takenAt,
