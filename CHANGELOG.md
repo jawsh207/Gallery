@@ -2,6 +2,17 @@
 
 What changed in each release, newest first. Each section becomes that release's notes.
 
+## 0.5.0
+
+### People (Gallery Plus)
+- Tag the people in a photo: the viewer's menu has People in this photo, listing every face found. Tap a face to choose who it is, someone new, or Not a person. Every face in a photo can be tagged.
+- Tagged faces stay with that person, and faces that look like them follow.
+- On a person's page: join them with another person when one person was split in two, or select photos to take out of them (Not them) or move to someone else.
+- Pets are no longer mistaken for people: faces are checked while scanning, and ones that look like an animal's stay out of People. Photos already scanned are checked once more in the background.
+- Marking a face Not a person also keeps out faces that look like it, so one or two marks clear a pet the check missed.
+- A person is counted once per photo, so two lookalikes in the same photo are no longer joined.
+- Names given before this update are kept, and tags survive editing a photo.
+
 ## 0.4.1
 
 ### Look
