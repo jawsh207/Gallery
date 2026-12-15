@@ -2,6 +2,18 @@
 
 What changed in each release, newest first. Each section becomes that release's notes.
 
+## 0.5.1
+
+### One Gallery
+- Gallery Plus is now simply Gallery, and the smaller version without its features is no longer made. This update installs over either one and keeps your settings and Locked folder.
+- If you had Gallery Plus: nothing changes but the name. People, names and tags are kept.
+- If you had plain Gallery: you gain text in photos, People, Things and search by description. To do this, Gallery looks through your photos in the background, by default only while charging. It all happens on the phone, and Gallery still has no internet access. Each can be turned off in Settings, under Text and people.
+- The download is bigger than plain Gallery was, about 88 MB instead of 7 MB, because it carries the recognition models.
+- The file to download is now gallery-release.apk.
+
+### Fixes
+- The app icon is drawn in a way that app stores such as Zapstore can show correctly. It looks the same on your phone.
+
 ## 0.5.0
 
 ### People (Gallery Plus)
