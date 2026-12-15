@@ -1,7 +1,7 @@
 package app.roll.gallery.recognition
 
 /**
- * The kinds of photo Gallery Plus sorts into Things on the Collections tab, each described by a
+ * The kinds of photo Gallery sorts into Things on the Collections tab, each described by a
  * few phrases that TinyCLIP compares photos against.
  */
 enum class Thing(val phrases: List<String>) {

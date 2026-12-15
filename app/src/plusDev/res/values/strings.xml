@@ -1,4 +1,0 @@
-<resources>
-    <!-- Test builds of Plus install beside the release; this tells them apart. -->
-    <string name="app_name">Gallery Plus Dev</string>
-</resources>

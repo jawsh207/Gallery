@@ -42,7 +42,7 @@ fun thingName(thing: Thing): Int = when (thing) {
 }
 
 /**
- * Things (Gallery Plus): a card for each kind of photo found ([things], photo ids by Thing, best
+ * Things: a card for each kind of photo found ([things], photo ids by Thing, best
  * match first), with its best match as the cover; [onOpen] opens one.
  */
 @Composable

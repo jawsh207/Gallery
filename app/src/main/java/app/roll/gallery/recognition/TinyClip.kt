@@ -19,7 +19,7 @@ private fun OrtSession.Result.fingerprint(name: String): FloatArray {
 }
 
 /**
- * Gallery Plus's image half of TinyCLIP (ViT-39M/16, shrunk to 8-bit), on the bundled runtime.
+ * Gallery's image half of TinyCLIP (ViT-39M/16, shrunk to 8-bit), on the bundled runtime.
  * A photo is scaled so its shorter side is 224 pixels, the middle 224 × 224 is cut out, and
  * its colours are normalised with CLIP's averages, as the model was trained.
  */
@@ -65,7 +65,7 @@ class TinyClipImageDescriber(context: Context, threads: Int) : ImageDescriber {
 }
 
 /**
- * Gallery Plus's text half of TinyCLIP (Text-19M, shrunk to 8-bit), used while searching: the
+ * Gallery's text half of TinyCLIP (Text-19M, shrunk to 8-bit), used while searching: the
  * words go through [ClipTokenizer] and the model gives their fingerprint.
  */
 class TinyClipTextDescriber(context: Context) : TextDescriber {

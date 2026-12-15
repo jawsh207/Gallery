@@ -73,7 +73,7 @@ fun PersonPicture(person: Person, photo: Media?, modifier: Modifier = Modifier) 
 }
 
 /**
- * The People row on the Collections tab (Gallery Plus): everyone found in the photos, as round
+ * The People row on the Collections tab: everyone found in the photos, as round
  * pictures with their names, or "Add a name". Tapping one opens their photos.
  */
 @Composable
@@ -107,7 +107,7 @@ fun PeopleRow(people: List<Person>, photosById: Map<Long, Media>, onOpen: (Perso
 }
 
 /**
- * One person's photos (Gallery Plus), in the usual grid with the usual selecting, and their name
+ * One person's photos, in the usual grid with the usual selecting, and their name
  * in the top bar with buttons to give or change it and to join them with another person (when
  * one person was split in two). Selected photos can be taken out of this person ("Not them") or
  * moved to someone else. People are worked out again as photos are looked at, so the person is

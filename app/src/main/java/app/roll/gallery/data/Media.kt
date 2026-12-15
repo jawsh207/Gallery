@@ -102,12 +102,12 @@ sealed interface MediaSet {
     /** Whatever arrived on the phone lately, by when it arrived (see [Library.recentlyAdded]). */
     data object RecentlyAdded : MediaSet
     data class Album(val id: Long) : MediaSet
-    /** Photos Gallery Plus sorted into the Thing called [name] (documents, pets, food...). */
+    /** Photos Gallery sorted into the Thing called [name] (documents, pets, food...). */
     data class Thing(val name: String) : MediaSet
 
     /** Today's memory named [key] (see [Memory.key] and [allMemories]). */
     data class Memory(val key: String) : MediaSet
-    /** The photos of one person, by the person's key (Gallery Plus). */
+    /** The photos of one person, by the person's key. */
     data class Person(val key: String) : MediaSet
     /** The results of a search for [query] (see [searchMedia]). */
     data class Search(val query: String) : MediaSet

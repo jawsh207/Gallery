@@ -1,5 +1,5 @@
-# Compare 8-bit shrinking (run by hand from the Actions tab). Tries shrinking each Gallery Plus
-# model in different ways and reports size, speed and accuracy on
+# Compare 8-bit shrinking (run by hand from the Actions tab). Tries shrinking each of Gallery's
+# models in different ways and reports size, speed and accuracy on
 # the run page, on an Arm machine like a phone's processor. It changes nothing the app ships; see
 # scripts/compare_quantization.py.
 name: Compare 8-bit shrinking
@@ -21,7 +21,7 @@ jobs:
       - name: Install tools
         run: python3 -m pip install --quiet "onnxruntime==1.20.1" "onnx==1.17.0" "pillow>=10.1" numpy tokenizers
 
-      # The same downloads and pinned checks as the Plus build.
+      # The same downloads and pinned checks as the app build.
       - name: Download models
         run: |
           mkdir -p work/download

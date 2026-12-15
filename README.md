@@ -65,20 +65,20 @@ store, so other apps see the same favorites and trash.
 - **Other apps:** "Open with Gallery" and the camera's thumbnail open a photo or video in
   Gallery's viewer, even without photo access. Apps that ask to choose photos or videos can
   pick them from Gallery, one or several.
-- **Settings:** photo access, Media management, On this day, version and licenses, and in
-  Gallery Plus, Text and people.
-- **Search by description (Gallery Plus):** search for what's in a photo, like "red car" or
+- **Settings:** photo access, Media management, On this day, Text and people, version and
+  licenses.
+- **Search by description:** search for what's in a photo, like "red car" or
   "old log cabin", worked out on the phone.
-- **Things (Gallery Plus):** photos sorted into Documents, Receipts, Selfies, Pets, Food,
+- **Things:** photos sorted into Documents, Receipts, Selfies, Pets, Food,
   Landscapes, Flowers and Cars on the Collections tab, worked out on the phone.
-- **Copy text (Gallery Plus):** see and copy the text read in a photo, from the viewer's menu.
-- **People (Gallery Plus):** finds faces in your photos on the phone and groups them into
+- **Copy text:** see and copy the text read in a photo, from the viewer's menu.
+- **People:** finds faces in your photos on the phone and groups them into
   people at the top of Collections. Name someone and search their name to find their photos.
   Tag every face in a photo from the viewer's menu (People in this photo), join two people who
   are the same, or take photos out of someone or move them to someone else. Faces that are
   really pets are spotted and kept out, and anything marked "Not a person" stays out along
   with faces like it.
-- **Text in photos (Gallery Plus):** reads the text in your photos in the background, on the
+- **Text in photos:** reads the text in your photos in the background, on the
   phone (by default only while charging), so search finds signs, receipts, screenshots and
   documents. Latin alphabet languages.
 - **Trash:** Android's own trash, shared with other apps. Items are deleted for good after
@@ -92,30 +92,20 @@ store, so other apps see the same favorites and trash.
 | Selected photos (`READ_MEDIA_VISUAL_USER_SELECTED`) | So Android can offer "Select photos" instead of all. Gallery then shows only those, with a card offering to allow all. |
 | Set wallpaper (`SET_WALLPAPER`) | For "Set as wallpaper". Granted without asking. |
 | Biometrics (`USE_BIOMETRIC`) | Lets the Locked folder show Android's unlock prompt (fingerprint, face, or your PIN, pattern or password). Granted without asking; Gallery never sees your fingerprint or face. |
-| Foreground service (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PROCESSING`) | Gallery Plus only. Lets looking at photos for search keep going past Android's 10-minute limit for background work, with a notification showing progress. Granted without asking. |
-| Notifications (`POST_NOTIFICATIONS`) | Gallery Plus only, asked once: shows the progress of getting photos ready for search. Saying no only hides the notification. |
+| Foreground service (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PROCESSING`) | Lets looking at photos for search keep going past Android's 10-minute limit for background work, with a notification showing progress. Granted without asking. |
+| Notifications (`POST_NOTIFICATIONS`) | Asked once: shows the progress of getting photos ready for search. Saying no only hides the notification. |
 | Media management (`MANAGE_MEDIA`) | Optional, turned on by you in Android's Settings → Apps → Special app access → Media management. With it, favoriting, trashing, deleting and moving go through without Android asking you to confirm each time. |
 
 Gallery doesn't ask for location access, so it doesn't read where photos were taken.
 
-## Editions
-
-| | What's in it |
-| --- | --- |
-| **Gallery** | Everything above. |
-| **Gallery Plus** | Everything above, plus reading text in photos, finding people, and searching by description ("a black dog"), on the phone. Bigger, because it carries recognition models and a small engine to run them. |
-
-Both have the same app id and signing keys, so either installs over the other and keeps its
-settings and Locked folder.
-
 ## Building
 
-GitHub Actions builds both editions, in two kinds of APK, each signed with its own key:
+GitHub Actions builds two kinds of APK, each signed with its own key:
 
 | | When | App | Artifacts |
 | --- | --- | --- | --- |
-| **Test build** | every push to `main`, PRs, manual runs | "Gallery Dev" / "Gallery Plus Dev" (`app.roll.gallery.dev`) | `gallery-dev-apk`, `gallery-plus-dev-apk` on the run page |
-| **Release** | Actions → **Build release** → Run workflow; or pushing to the `release` branch | "Gallery" / "Gallery Plus" (`app.roll.gallery`) | both attached to a GitHub Release |
+| **Test build** | every push to `main`, PRs, manual runs | "Gallery Dev" (`app.roll.gallery.dev`) | `gallery-dev-apk` on the run page |
+| **Release** | Actions → **Build release** → Run workflow; or pushing to the `release` branch | "Gallery" (`app.roll.gallery`) | `gallery-release.apk`, attached to a GitHub Release |
 
 A release is tagged with the version name on line 2 of `version.txt` (line 1 is the version
 code, which must go up with every release), and its notes come from that version's section of
@@ -124,15 +114,15 @@ code, which must go up with every release), and its notes come from that version
 To build locally (JDK 21 and the Android SDK required):
 
 ```sh
-./gradlew :app:assembleStandardDev        # Gallery test build
-./gradlew :app:assembleStandardRelease    # Gallery release
-./gradlew :app:testStandardDebugUnitTest  # unit tests
+scripts/plus/build.sh             # recognition models and runtime, once
+./gradlew :app:assembleDev        # test build
+./gradlew :app:assembleRelease    # release
+./gradlew :app:testDebugUnitTest  # unit tests
 ```
 
-Gallery Plus also needs its models and runtime, built once into `build/plus/` by
-`scripts/plus/build.sh` (Python 3, the Android NDK and Ninja; it compiles ONNX Runtime, which
-takes a while). Then `./gradlew :app:assemblePlusDev`. CI does this itself and caches the
-result until something in `scripts/plus/` changes.
+The first line builds the recognition models and their runtime into `build/plus/`. It needs
+Python 3, the Android NDK and Ninja, and compiles ONNX Runtime, which takes a while. CI does
+this itself and caches the result until something in `scripts/plus/` changes.
 
 Every CI build runs the unit tests (`app/src/test`) and `scripts/check-docs.py` first, and
 stops if either fails.

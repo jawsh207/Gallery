@@ -69,7 +69,7 @@ fun parseFaceLine(line: String): FaceEntry? {
 }
 
 /**
- * The faces found in photos (Gallery Plus), in one file in Gallery's private storage, so people
+ * The faces found in photos, in one file in Gallery's private storage, so people
  * can be grouped without looking at photos again. Works like [TextIndex]: photos with no faces
  * are listed too, edited photos are looked at again, later lines win. Only boxes and
  * fingerprints are kept, never pictures of faces.

@@ -7,7 +7,7 @@ import java.util.Base64
 import kotlin.math.roundToInt
 
 /**
- * Turns photos into "description fingerprints" for searching by description (Gallery Plus):
+ * Turns photos into "description fingerprints" for searching by description:
  * lists of numbers that land close to the fingerprint of words describing the photo.
  */
 interface ImageDescriber : AutoCloseable {
@@ -15,7 +15,7 @@ interface ImageDescriber : AutoCloseable {
     fun describe(bitmap: Bitmap): FloatArray
 }
 
-/** Turns a search's words into a fingerprint comparable with [ImageDescriber]'s (Gallery Plus). */
+/** Turns a search's words into a fingerprint comparable with [ImageDescriber]'s. */
 interface TextDescriber : AutoCloseable {
     /** The fingerprint of [text], length 1. */
     fun describe(text: String): FloatArray
@@ -72,7 +72,7 @@ fun parseDescriptionLine(line: String): Triple<Long, Long, ByteArray?>? {
 }
 
 /**
- * Photos' description fingerprints (Gallery Plus), in one file in Gallery's private storage, so
+ * Photos' description fingerprints, in one file in Gallery's private storage, so
  * searching by description doesn't look at photos again. Works like [TextIndex]: one line per
  * photo, later lines win, edited photos are redone. About half a kilobyte per photo; no
  * pictures are kept.

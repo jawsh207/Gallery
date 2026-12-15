@@ -4,7 +4,7 @@ import android.content.Context
 import java.io.File
 
 /**
- * The corrections someone has made to People (Gallery Plus), and the rules for making them.
+ * The corrections someone has made to People, and the rules for making them.
  * Grouping is automatic and redone as photos are looked at, so corrections are kept apart from
  * it and applied each time people are worked out (see [buildPeople]).
  *

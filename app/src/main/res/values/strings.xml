@@ -83,7 +83,7 @@
     <string name="search_years">Years</string>
     <string name="screenshots">Screenshots</string>
     <string name="search_no_results_title">No matches</string>
-    <string name="search_no_results_body">Nothing matches \u201c<xliff:g id="query" example="beach">%1$s</xliff:g>\u201d. Search looks at file and album names, dates, months and years.</string>
+    <string name="search_no_results_body">Nothing matches \u201c<xliff:g id="query" example="beach">%1$s</xliff:g>\u201d. Search looks at what\'s in photos, text in them, people, file and album names, dates, months and years.</string>
     <!-- Words that search for a kind of item, comma-separated. English ones always work too. -->
     <string name="search_words_videos" translatable="false">video,videos</string>
     <string name="search_words_photos" translatable="false">photo,photos</string>
@@ -247,8 +247,7 @@
         <item quantity="other">Moved <xliff:g id="count" example="3">%1$d</xliff:g> items back to your photos</item>
     </plurals>
 
-    <!-- Text in photos (Gallery Plus) -->
-    <string name="search_no_results_body_text">Nothing matches \u201c<xliff:g id="query" example="beach">%1$s</xliff:g>\u201d. Search looks at what\'s in photos, text in them, people, file and album names, dates, months and years.</string>
+    <!-- Text in photos -->
     <string name="settings_text">Text and people</string>
     <string name="settings_read_text">Read text in photos</string>
     <string name="settings_read_text_progress">Read <xliff:g id="done" example="1,234">%1$,d</xliff:g> of <xliff:g id="total" example="5,678">%2$,d</xliff:g> photos, on this phone, for search</string>
@@ -256,7 +255,7 @@
     <string name="settings_read_text_charging">Only while charging</string>
     <string name="settings_read_text_charging_summary">Looking through a big library takes a while and uses the battery</string>
 
-    <!-- People (Gallery Plus) -->
+    <!-- People -->
     <string name="people">People</string>
     <string name="person">Person</string>
     <string name="person_add_name">Add a name</string>
@@ -282,12 +281,12 @@
     <string name="settings_find_people_progress">Looked at <xliff:g id="done" example="1,234">%1$,d</xliff:g> of <xliff:g id="total" example="5,678">%2$,d</xliff:g> photos, on this phone; <xliff:g id="people" example="12">%3$d</xliff:g> people so far</string>
     <string name="settings_find_people_off">Off. Turning it off forgets the faces found; names and tags are kept.</string>
 
-    <!-- Search by description (Gallery Plus) -->
+    <!-- Search by description -->
     <string name="settings_describe">Search by description</string>
     <string name="settings_describe_progress">Looked at <xliff:g id="done" example="1,234">%1$,d</xliff:g> of <xliff:g id="total" example="5,678">%2$,d</xliff:g> photos, on this phone, so searches like \u201ca black dog\u201d find them</string>
     <string name="settings_describe_off">Off. Turning it off forgets what was learned about each photo.</string>
 
-    <!-- The notification while photos are looked at for search (Gallery Plus) -->
+    <!-- The notification while photos are looked at for search -->
     <string name="scan_channel">Getting photos ready for search</string>
     <string name="scan_title">Getting photos ready for search</string>
     <string name="scan_progress"><xliff:g id="done" example="1,234">%1$,d</xliff:g> of <xliff:g id="total" example="5,678">%2$,d</xliff:g> photos</string>
@@ -413,7 +412,7 @@
     <string name="memories">Memories</string>
     <string name="memory_recent">Recent highlights</string>
 
-    <!-- Copy text and Things (Gallery Plus) -->
+    <!-- Copy text and Things -->
     <string name="photo_text">Text in photo</string>
     <string name="photo_text_copy">Copy all</string>
     <string name="things">Things</string>

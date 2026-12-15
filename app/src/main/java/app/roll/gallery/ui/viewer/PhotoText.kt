@@ -17,7 +17,7 @@ import app.roll.gallery.R
 import kotlinx.coroutines.launch
 
 /**
- * The text Gallery Plus read in a photo ([text]), to select part of or copy all of. It's what
+ * The text Gallery read in a photo ([text]), to select part of or copy all of. It's what
  * was read in the background, so it may have small mistakes, and very small text may be missing.
  */
 @Composable

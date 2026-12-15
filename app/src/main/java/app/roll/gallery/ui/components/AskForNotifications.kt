@@ -12,7 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.roll.gallery.ui.GalleryViewModel
 
 /**
- * Asks once for permission to show notifications, in Gallery Plus while looking at photos for
+ * Asks once for permission to show notifications, while looking at photos for
  * search is on, so the progress notification of that work can be seen. Android hides it
  * otherwise (the work still runs). Asked only once whatever the answer; it can be changed
  * later in Android's settings for Gallery.

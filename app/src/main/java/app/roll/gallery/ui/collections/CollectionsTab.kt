@@ -76,7 +76,7 @@ import app.roll.gallery.ui.components.EmptyState
 import coil3.compose.AsyncImage
 
 /**
- * The Collections tab: [people] and [things] (Gallery Plus), then tiles for Favorites, Screenshots,
+ * The Collections tab: [people] and [things], then tiles for Favorites, Screenshots,
  * Recently Added, the duplicate finder, the Locked folder and Trash in the [order] chosen (with
  * a Reorder button, [onReorder] getting the new order), then every folder with photos as an
  * album, pinned ones first, then by recent (camera and screenshots first) or by name

@@ -38,7 +38,7 @@ import app.roll.gallery.ui.GalleryViewModel
 import coil3.compose.AsyncImage
 
 /**
- * Every face found in [photo] (Gallery Plus), each cut out of the photo, with who it is: a
+ * Every face found in [photo], each cut out of the photo, with who it is: a
  * person, not in People yet, not a person, or a pet. Tapping one asks who it is; every face in a
  * photo can be tagged as a different person. Opened from the viewer's menu.
  */

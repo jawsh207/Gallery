@@ -101,7 +101,7 @@ import kotlinx.coroutines.launch
  * double-tap to zoom, drag down to close and drag up for details. The bottom bar has the same
  * actions as a selection: share, favorite and trash, or restore and delete inside the trash;
  * the top bar's menu has Slideshow, Add to album, Move to Locked folder, Edit date & time,
- * Use as album cover (when opened from an album), Text in photo (Gallery Plus, when text was
+ * Use as album cover (when opened from an album), Text in photo (when text was
  * read in it) and, for photos, Set as wallpaper. A slideshow
  * starts straight away when [slideshowAtStart] (opening a memory). A motion photo's video plays
  * once when it comes up, and again from the Motion chip under the top bar. Edit opens [onEdit]
@@ -223,7 +223,7 @@ fun ViewerScreen(
     var wallpaper by remember { mutableStateOf(false) }
     var editingDate by remember { mutableStateOf(false) }
     var showingText by remember { mutableStateOf(false) }
-    // Gallery Plus: the faces found in this photo, to tag. Never in the Locked folder or trash.
+    // The faces found in this photo, to tag. Never in the Locked folder or trash.
     var showingFaces by remember { mutableStateOf(false) }
     val faces by viewModel.faces.collectAsStateWithLifecycle()
     val hasFaces = set != MediaSet.Locked && set != MediaSet.Trash && !current.isVideo && faces[current.id]?.faces?.isNotEmpty() == true

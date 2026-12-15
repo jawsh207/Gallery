@@ -42,7 +42,7 @@ Describing the code is part of every change, not a follow-up:
 Logic that doesn't need a phone (grouping, sorting, formatting, selection maths) has unit tests
 in `app/src/test`. When you add or change such logic, add or update its tests. Keep that logic
 in plain functions outside the screens so it can be tested. CI runs the tests on every build
-and stops on a failure; run them locally with `./gradlew :app:testStandardDebugUnitTest`.
+and stops on a failure; run them locally with `./gradlew :app:testDebugUnitTest`.
 
 `python3 scripts/check-docs.py` lists anything missing a description. CI runs it on every
 build and stops the build if something is missing.
@@ -69,8 +69,8 @@ titles.
 
 To try a release build without publishing, run the **Build** workflow by hand in the Actions
 tab with "Shrunk test build" ticked: it builds the release variant, shrunk by R8, signs it
-with the dev key, shows each edition's size and opens both on an emulator.
+with the dev key, shows its size and opens it on an emulator.
 
-The **Compare 8-bit shrinking** workflow, also run by hand, tries shrinking each Gallery Plus
-model to 8-bit in different ways and reports size, speed and accuracy on an Arm machine. It
+The **Compare 8-bit shrinking** workflow, also run by hand, tries shrinking each of Gallery's
+models to 8-bit in different ways and reports size, speed and accuracy on an Arm machine. It
 changes nothing the app ships.

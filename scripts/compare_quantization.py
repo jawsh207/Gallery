@@ -1,5 +1,5 @@
 """
-Compares ways of shrinking Gallery Plus's models to 8-bit numbers, to decide whether a
+Compares ways of shrinking Gallery's models to 8-bit numbers, to decide whether a
 different way is worth switching to. Nothing here changes what the app ships.
 
 For each model it tries:

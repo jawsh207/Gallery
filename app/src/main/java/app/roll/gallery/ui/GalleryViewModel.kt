@@ -12,7 +12,6 @@ import app.roll.gallery.data.Media
 import app.roll.gallery.R
 import app.roll.gallery.data.MediaStoreSource
 import app.roll.gallery.data.MediaWriter
-import app.roll.gallery.Edition
 import app.roll.gallery.recognition.TextIndex
 import app.roll.gallery.recognition.RecognitionWorker
 import app.roll.gallery.data.CollectionTile
@@ -44,6 +43,7 @@ import app.roll.gallery.recognition.PeopleEditsStore
 import app.roll.gallery.recognition.migrateNames
 import app.roll.gallery.recognition.markOf
 import app.roll.gallery.recognition.Person
+import app.roll.gallery.recognition.Recognizers
 import app.roll.gallery.recognition.buildPeople
 import app.roll.gallery.recognition.searchableText
 import androidx.work.WorkManager
@@ -114,10 +114,10 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setShowMemories(show) }
     }
 
-    /** Whether text in photos is read for search (Gallery Plus). */
+    /** Whether text in photos is read for search. */
     val readText: StateFlow<Boolean> = settings.readText.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
-    /** Whether reading text waits for charging (Gallery Plus). */
+    /** Whether reading text waits for charging. */
     val readTextOnlyCharging: StateFlow<Boolean> = settings.readTextOnlyCharging.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     /** Turns reading text on (and starts it) or off (stopping it and forgetting what was read). */
@@ -130,7 +130,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setReadTextOnlyCharging(on) }
     }
 
-    /** Whether faces are found and grouped into people (Gallery Plus). */
+    /** Whether faces are found and grouped into people. */
     val findPeople: StateFlow<Boolean> = settings.findPeople.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     /** Turns finding people on (and starts it) or off (stopping it and forgetting the faces found). */
@@ -151,19 +151,19 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     private val _edits = MutableStateFlow(PeopleEdits())
     @Volatile private var editsLoaded = false
 
-    /** The text read in each photo so far, lower-cased for searching, by photo id (Gallery Plus). */
+    /** The text read in each photo so far, lower-cased for searching, by photo id. */
     val photoText: StateFlow<Map<Long, String>> = _photoText
 
-    /** The text read in each photo, as read (lines and capitals kept), for copying (Gallery Plus). */
+    /** The text read in each photo, as read (lines and capitals kept), for copying. */
     val textAsRead: StateFlow<Map<Long, String>> = _textAsRead
 
-    /** The faces found so far, by photo id, including photos found to have none (Gallery Plus). */
+    /** The faces found so far, by photo id, including photos found to have none. */
     val faces: StateFlow<Map<Long, FaceEntry>> = _faces
 
-    /** The corrections made to People: tags, names, "not them" and "not a person" (Gallery Plus). */
+    /** The corrections made to People: tags, names, "not them" and "not a person". */
     val peopleEdits: StateFlow<PeopleEdits> = _edits
 
-    /** Everyone found in the photos, worked out again whenever faces or corrections change (Gallery Plus). */
+    /** Everyone found in the photos, worked out again whenever faces or corrections change. */
     val people: StateFlow<List<Person>> = combine(_faces, _edits) { faces, edits -> faces to edits }
         .debounce(300)
         .map { (faces, edits) -> buildPeople(faces, edits) }
@@ -175,7 +175,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
-    /** Whether photos are fingerprinted for searching by description (Gallery Plus). */
+    /** Whether photos are fingerprinted for searching by description. */
     val describePhotos: StateFlow<Boolean> = settings.describePhotos.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     /** Turns searching by description on (and starts it) or off (forgetting the fingerprints). */
@@ -204,7 +204,6 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
      * [descriptionMatches]. Searches that are only dates or kinds ([isDescription]) are left out.
      */
     fun searchDescriptions(query: String, isDescription: Boolean) {
-        if (!Edition.HAS_DESCRIPTIONS) return
         val words = query.trim()
         if (words == lastDescription) return
         lastDescription = words
@@ -219,7 +218,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
                 _descriptionMatches.value = words to emptySet()
                 return@launch
             }
-            val describer = textDescriber ?: runCatching { Edition.textDescriber(getApplication()) }.getOrNull()?.also { textDescriber = it }
+            val describer = textDescriber ?: runCatching { Recognizers.textDescriber(getApplication()) }.getOrNull()?.also { textDescriber = it }
             val query = describer?.let { runCatching { it.describe(words) }.getOrNull() }
             _descriptionMatches.value = words to (query?.let { bestMatches(fingerprints, it).toSet() } ?: emptySet())
         }
@@ -228,14 +227,14 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     // Each Thing's phrases as fingerprints, worked out once with the text half of TinyCLIP.
     private var phraseFingerprints: Map<String, FloatArray>? = null
 
-    /** Photos sorted into Things (documents, pets, food...), by their description fingerprints (Gallery Plus). */
+    /** Photos sorted into Things (documents, pets, food...), by their description fingerprints. */
     val things: StateFlow<Map<Thing, List<Long>>> = combine(_described, describePhotos) { described, on -> if (on) described else emptyMap() }
         .debounce(1_000)
         .map { described ->
             val fingerprints = described.mapNotNull { (id, packed) -> packed?.let { id to it } }.toMap()
             if (fingerprints.isEmpty()) return@map emptyMap()
             val phrases = phraseFingerprints ?: run {
-                val describer = textDescriber ?: runCatching { Edition.textDescriber(getApplication()) }.getOrNull()?.also { textDescriber = it }
+                val describer = textDescriber ?: runCatching { Recognizers.textDescriber(getApplication()) }.getOrNull()?.also { textDescriber = it }
                     ?: return@map emptyMap()
                 (Thing.entries.flatMap { it.phrases } + OTHER_PHRASES).associateWith { describer.describe(it) }.also { phraseFingerprints = it }
             }
@@ -284,16 +283,13 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Whether to ask, once, to show notifications: Gallery Plus with some looking at photos
+     * Whether to ask, once, to show notifications: some looking at photos is
      * turned on, and not asked before. Null until the settings are read.
      */
-    val shouldAskNotifications: StateFlow<Boolean?> = if (!Edition.HAS_TEXT_SEARCH && !Edition.HAS_PEOPLE && !Edition.HAS_DESCRIPTIONS) {
-        MutableStateFlow(false)
-    } else {
+    val shouldAskNotifications: StateFlow<Boolean?> =
         combine(settings.askedNotifications, settings.readText, settings.findPeople, settings.describePhotos) { asked, text, faces, describe ->
             !asked && (text || faces || describe)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    }
 
     /** Notes that the notification question was asked. */
     fun askedNotifications() {
@@ -374,7 +370,6 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Re-reads what the background work has found (text, faces and names). */
     fun refreshRecognition() {
-        if (!Edition.HAS_TEXT_SEARCH && !Edition.HAS_PEOPLE && !Edition.HAS_DESCRIPTIONS) return
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 val text = textIndex.load()
@@ -401,31 +396,29 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
-        if (Edition.HAS_TEXT_SEARCH || Edition.HAS_PEOPLE || Edition.HAS_DESCRIPTIONS) {
-            // Keep the background work in step with the settings. The first time (the app
-            // opening) a run already under way is left alone; after a change it starts over.
-            viewModelScope.launch {
-                var first = true
-                combine(settings.readText, settings.findPeople, settings.describePhotos, settings.readTextOnlyCharging) { text, faces, describe, charging ->
-                    listOf(text, faces, describe, charging)
-                }.distinctUntilChanged().collect { (text, faces, describe, charging) ->
-                    withContext(Dispatchers.IO) { RecognitionWorker.schedule(app, text, faces, describe, charging, restart = !first) }
-                    first = false
-                    refreshRecognition()
-                }
+        // Keep the background work in step with the settings. The first time (the app
+        // opening) a run already under way is left alone; after a change it starts over.
+        viewModelScope.launch {
+            var first = true
+            combine(settings.readText, settings.findPeople, settings.describePhotos, settings.readTextOnlyCharging) { text, faces, describe, charging ->
+                listOf(text, faces, describe, charging)
+            }.distinctUntilChanged().collect { (text, faces, describe, charging) ->
+                withContext(Dispatchers.IO) { RecognitionWorker.schedule(app, text, faces, describe, charging, restart = !first) }
+                first = false
+                refreshRecognition()
             }
-            // Re-read the indexes whenever the background work saves a batch or finishes, so
-            // counts, people and search stay current without leaving the screen.
-            viewModelScope.launch {
-                val work = WorkManager.getInstance(app)
-                RecognitionWorker.WORK_NAMES
-                    .map { name -> work.getWorkInfosForUniqueWorkFlow(name) }
-                    .merge()
-                    .map { infos -> infos.joinToString { "${it.id}:${it.state}:${it.progress}" } }
-                    .distinctUntilChanged()
-                    .debounce(500)
-                    .collect { refreshRecognition() }
-            }
+        }
+        // Re-read the indexes whenever the background work saves a batch or finishes, so
+        // counts, people and search stay current without leaving the screen.
+        viewModelScope.launch {
+            val work = WorkManager.getInstance(app)
+            RecognitionWorker.WORK_NAMES
+                .map { name -> work.getWorkInfosForUniqueWorkFlow(name) }
+                .merge()
+                .map { infos -> infos.joinToString { "${it.id}:${it.state}:${it.progress}" } }
+                .distinctUntilChanged()
+                .debounce(500)
+                .collect { refreshRecognition() }
         }
     }
 

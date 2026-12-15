@@ -11,8 +11,8 @@ import java.nio.FloatBuffer
 import kotlin.math.roundToInt
 
 /**
- * Gallery Plus's text reader: PaddleOCR's text finder and Latin-script reader, run by the
- * cut-down ONNX Runtime bundled with this edition. Both models load from the app's own files
+ * Gallery's text reader: PaddleOCR's text finder and Latin-script reader, run by the
+ * cut-down ONNX Runtime bundled with the app. Both models load from the app's own files
  * when it's made, and everything runs on the phone.
  *
  * For a photo: a quick look at a small copy first rules out photos with no text; then the finder

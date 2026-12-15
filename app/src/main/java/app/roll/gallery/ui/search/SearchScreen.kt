@@ -57,7 +57,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import app.roll.gallery.R
-import app.roll.gallery.Edition
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.roll.gallery.ui.locked.rememberMoveToLocked
 import app.roll.gallery.ui.components.BarAction
@@ -81,10 +80,10 @@ import java.time.ZoneId
 
 /**
  * Search, as in Contacts: the field opens focused, with shortcuts underneath (videos, favorites,
- * screenshots, each year, the biggest albums) until something is typed. In Gallery Plus it also
+ * screenshots, each year, the biggest albums) until something is typed. It also
  * matches the text read in photos. Results show as you
- * type, in the same grid as the Photos tab, and can be selected the same way. In Gallery Plus
- * a person's name finds their photos, and descriptions ("a black dog") find photos that look like them. [onOpen] gets the
+ * type, in the same grid as the Photos tab, and can be selected the same way.
+ * A person's name finds their photos, and descriptions ("a black dog") find photos that look like them. [onOpen] gets the
  * query too, so the viewer pages through the same results.
  */
 @Composable
@@ -93,11 +92,11 @@ fun SearchScreen(viewModel: GalleryViewModel, library: Library, onBack: () -> Un
     val words = rememberSearchWords()
     val locale = currentLocale()
     val zone = remember { ZoneId.systemDefault() }
-    // Gallery Plus: the text read in photos and people's names count too; picked up fresh each
+    // The text read in photos and people's names count too; picked up fresh each
     // time search opens.
     val photoText by viewModel.searchText.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.refreshRecognition() }
-    // Searching by description (Gallery Plus) runs in the background a moment after typing stops;
+    // Searching by description runs in the background a moment after typing stops;
     // its best matches join the others.
     val described by viewModel.described.collectAsStateWithLifecycle()
     val descriptionMatches by viewModel.descriptionMatches.collectAsStateWithLifecycle()
@@ -155,7 +154,7 @@ fun SearchScreen(viewModel: GalleryViewModel, library: Library, onBack: () -> Un
             results.isEmpty() -> EmptyState(
                 Icons.Rounded.SearchOff,
                 stringResource(R.string.search_no_results_title),
-                stringResource(if (Edition.HAS_TEXT_SEARCH) R.string.search_no_results_body_text else R.string.search_no_results_body, query.trim()),
+                stringResource(R.string.search_no_results_body, query.trim()),
                 Modifier.padding(padding).imePadding(),
             )
             else -> Column(Modifier.padding(top = padding.calculateTopPadding())) {

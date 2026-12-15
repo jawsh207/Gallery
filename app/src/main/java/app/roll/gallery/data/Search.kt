@@ -34,7 +34,7 @@ data class SearchWords(
  * - a year ("2024") or a month name in [locale] ("June", "jun"), matched against when the item
  *   was taken,
  * - or part of the file name, album name, folder path or file type ("png", "gif"), or of the
- *   text read in the photo ([photoText], lower-cased, by id; Gallery Plus only).
+ *   text read in the photo ([photoText], lower-cased, by id).
  *
  * Matching ignores case but not accents: "cafe" won't find "Café".
  */

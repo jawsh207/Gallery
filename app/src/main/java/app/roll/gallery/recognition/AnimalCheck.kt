@@ -37,7 +37,7 @@ fun faceCropSquare(face: StoredFace, width: Int, height: Int, grow: Float = 1.6f
 }
 
 /**
- * Checks the faces the finder found for animals (Gallery Plus): the finder sometimes takes a
+ * Checks the faces the finder found for animals: the finder sometimes takes a
  * dog's or cat's face for a person's. Each face is cut out with some room around it and shown to
  * the description model (TinyCLIP), and compared with phrases for a person's face and for an
  * animal's. [image] does the looking; the phrases' fingerprints are worked out once by [text].

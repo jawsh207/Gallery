@@ -12,7 +12,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import app.roll.gallery.Edition
 import app.roll.gallery.data.EditRenderer
 import app.roll.gallery.data.MediaStoreSource
 import app.roll.gallery.data.Media
@@ -43,7 +42,7 @@ import java.util.concurrent.TimeUnit
  * soon as Gallery is open (Android allows it no sooner), so Android doesn't stop it after 10
  * minutes. Android
  * runs it when its conditions are met (by default only while charging) and stops it when they
- * aren't. Gallery Plus only; in the plain edition there are no models and it does nothing.
+ * aren't.
  * Videos and the Locked folder are never looked at.
  */
 class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -75,7 +74,7 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
         fun needsText(photo: Media) = readText && knownText[photo.id]?.modifiedAt != photo.modifiedAt
         // Photos with faces found before the animal check existed are looked at once more.
         fun needsFaces(photo: Media) = findFaces && knownFaces[photo.id].let {
-            it == null || it.modifiedAt != photo.modifiedAt || (!it.checked && Edition.HAS_DESCRIPTIONS)
+            it == null || it.modifiedAt != photo.modifiedAt || !it.checked
         }
         fun needsDescription(photo: Media) = describe && knownDescriptions[photo.id]?.first != photo.modifiedAt
         // Newest first: those are the photos most likely to be searched for.
@@ -93,15 +92,14 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
         val share = if (charging) (performanceCores() / active).coerceAtLeast(1) else BATTERY_THREADS
         // Reading text is the slowest, so it gets any cores left over.
         val textThreads = if (charging) (performanceCores() - share * (active - 1)).coerceAtLeast(1) else BATTERY_THREADS
-        val reader = if (textWork) Edition.textReader(context, textThreads) else null
-        val finder = if (faceWork) Edition.faceFinder(context, share) else null
-        val describer = if (describeWork) Edition.imageDescriber(context, share) else null
-        if (reader == null && finder == null && describer == null) return Result.success()
+        val reader = if (textWork) Recognizers.textReader(context, textThreads) else null
+        val finder = if (faceWork) Recognizers.faceFinder(context, share) else null
+        val describer = if (describeWork) Recognizers.imageDescriber(context, share) else null
         // Faces are checked for animals with the description model: the one already loaded for
         // descriptions if there is one (it can be used from two lanes at once), else its own.
-        val checkImages = if (finder != null) describer ?: runCatching { Edition.imageDescriber(context, share) }.getOrNull() else null
+        val checkImages = if (finder != null) describer ?: runCatching { Recognizers.imageDescriber(context, share) }.getOrNull() else null
         val animalCheck = checkImages?.let { images ->
-            runCatching { Edition.textDescriber(context)?.use { AnimalCheck(images, it) } }.getOrNull()
+            runCatching { Recognizers.textDescriber(context).use { AnimalCheck(images, it) } }.getOrNull()
         }
 
         val notifications = ScanNotification(context, queue.size)
@@ -256,7 +254,7 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
         /**
          * Makes sure the work happens for what's turned on ([readText], [findFaces], [describe]): once soon,
          * and again every 12 hours for new photos, only while charging if [onlyWhileCharging].
-         * With neither on, or in the plain edition, it stops instead. [restart] starts a run
+         * With none of them on, it stops instead. [restart] starts a run
          * under way over, for when the settings changed.
          */
         fun schedule(
@@ -269,13 +267,10 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
         ) {
             val work = WorkManager.getInstance(context)
             OLD_NAMES.forEach(work::cancelUniqueWork)
-            val text = readText && Edition.HAS_TEXT_SEARCH
-            val people = findFaces && Edition.HAS_PEOPLE
-            val descriptions = describe && Edition.HAS_DESCRIPTIONS
-            if (!text) TextIndex(context).clear()
-            if (!people) FaceIndex(context).clear()
-            if (!descriptions) DescriptionIndex(context).clear()
-            if (!text && !people && !descriptions) {
+            if (!readText) TextIndex(context).clear()
+            if (!findFaces) FaceIndex(context).clear()
+            if (!describe) DescriptionIndex(context).clear()
+            if (!readText && !findFaces && !describe) {
                 WORK_NAMES.forEach(work::cancelUniqueWork)
                 return
             }
@@ -283,7 +278,7 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
                 .setRequiresCharging(onlyWhileCharging)
                 .setRequiresBatteryNotLow(true)
                 .build()
-            val data = workDataOf(KEY_TEXT to text, KEY_FACES to people, KEY_DESCRIBE to descriptions)
+            val data = workDataOf(KEY_TEXT to readText, KEY_FACES to findFaces, KEY_DESCRIBE to describe)
             work.enqueueUniquePeriodicWork(
                 PERIODIC,
                 ExistingPeriodicWorkPolicy.UPDATE,

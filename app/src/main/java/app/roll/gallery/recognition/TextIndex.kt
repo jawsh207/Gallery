@@ -20,7 +20,7 @@ fun parseIndexLine(line: String): IndexEntry? {
 }
 
 /**
- * The text read in photos (Gallery Plus), kept in one file in Gallery's private storage so
+ * The text read in photos, kept in one file in Gallery's private storage so
  * searching doesn't read photos again. Photos with no text are listed too, with empty text,
  * so they aren't read twice. A photo edited since it was read is read again; entries for
  * deleted photos are dropped when the indexer next tidies up. Only text is kept, never images.

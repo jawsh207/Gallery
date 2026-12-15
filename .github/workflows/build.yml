@@ -1,10 +1,9 @@
 name: Build APK
 
-# Two editions, Gallery and Gallery Plus (same app id; Plus adds reading text in photos), and
-# two kinds of build, each with its own signing key:
+# Two kinds of build, each with its own signing key:
 #   - Test builds: every push to main (and PRs / manual runs). The `dev` variant
-#     ("Gallery Dev" / "Gallery Plus Dev", app id app.roll.gallery.dev), always signed with
-#     the dev key so each one installs over the last.
+#     ("Gallery Dev", app id app.roll.gallery.dev), always signed
+#     with the dev key so each one installs over the last.
 #   - Releases: the "Build release" workflow (release.yml), a push to the `release`
 #     branch, or a version tag such as v1.0. The `release` variant, signed with the
 #     separate release key, attached to a GitHub Release tagged v<version name from
@@ -40,7 +39,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Gallery Plus's models and cut-down ONNX Runtime, built from source by scripts/plus/build.sh.
+  # Gallery's recognition models and cut-down ONNX Runtime, built from source by scripts/plus/build.sh.
   # Slow (the runtime is compiled), so the result is cached until anything in scripts/plus changes.
   plus-runtime:
     runs-on: ubuntu-24.04
@@ -78,7 +77,7 @@ jobs:
       - name: Show sizes
         run: |
           ls -l build/plus/onnxruntime-plus.aar build/plus/assets/ocr build/plus/assets/faces build/plus/assets/clip
-          echo "::notice title=Plus runtime::$(du -h build/plus/onnxruntime-plus.aar | cut -f1) runtime, $(du -ch build/plus/assets/ocr/* | tail -1 | cut -f1) text models, $(du -ch build/plus/assets/faces/* | tail -1 | cut -f1) face models, $(du -ch build/plus/assets/clip/* | tail -1 | cut -f1) description models"
+          echo "::notice title=Recognition runtime::$(du -h build/plus/onnxruntime-plus.aar | cut -f1) runtime, $(du -ch build/plus/assets/ocr/* | tail -1 | cut -f1) text models, $(du -ch build/plus/assets/faces/* | tail -1 | cut -f1) face models, $(du -ch build/plus/assets/clip/* | tail -1 | cut -f1) description models"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -186,8 +185,8 @@ jobs:
       - name: Test and build APK
         run: |
           set -o pipefail
-          TASKS=":app:assembleStandard${VARIANT^} :app:assemblePlus${VARIANT^}"
-          TESTS=":app:testStandardDebugUnitTest"  # unit tests only exist for the debug build type; same code
+          TASKS=":app:assemble${VARIANT^}"
+          TESTS=":app:testDebugUnitTest"  # unit tests only exist for the debug build type; same code
           if ./gradlew $TESTS $TASKS --console=plain 2>&1 | tee build.log; then
             exit 0
           fi
@@ -206,27 +205,18 @@ jobs:
       - name: Show signing certificate
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          APK=$(ls app/build/outputs/apk/standard/$VARIANT/*.apk | head -1)
+          APK=$(ls app/build/outputs/apk/$VARIANT/*.apk | head -1)
           FP=$("$APKSIGNER" verify --print-certs "$APK" | grep -m1 'SHA-256 digest' | sed 's/.*: //')
           echo "::notice title=${VARIANT} signing certificate SHA-256::$FP"
-          for edition in standard plus; do
-            F=$(ls app/build/outputs/apk/$edition/$VARIANT/*.apk | head -1)
-            echo "::notice title=${edition} APK size::$(du -h "$F" | cut -f1) ($(stat -c %s "$F") bytes)"
-          done
+          echo "::notice title=APK size::$(du -h "$APK" | cut -f1) ($(stat -c %s "$APK") bytes)"
 
       - uses: actions/upload-artifact@v4
         with:
           name: gallery-${{ env.VARIANT }}-apk
-          path: app/build/outputs/apk/standard/${{ env.VARIANT }}/*.apk
+          path: app/build/outputs/apk/${{ env.VARIANT }}/*.apk
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gallery-plus-${{ env.VARIANT }}-apk
-          path: app/build/outputs/apk/plus/${{ env.VARIANT }}/*.apk
-          if-no-files-found: error
-
-      # Launch check: installs each edition's release APK on an Android emulator and opens it. If it
+      # Launch check: installs the release APK on an Android emulator and opens it. If it
       # crashes or isn't running 15 seconds later, the release is not published. Release
       # builds are shrunk by R8, which test builds skip, so this catches what testing the
       # dev build can't. The crash trace, with R8's short names mapped back, is shown on
@@ -243,9 +233,9 @@ jobs:
         if: env.IS_RELEASE == 'true' || env.SHRUNK_TEST == 'true'
         run: |
           cp -r app/build/outputs/apk "$RUNNER_TEMP/apk-kept"
-          ./gradlew :app:assembleStandardRelease :app:assemblePlusRelease -PemulatorAbi --console=plain
+          ./gradlew :app:assembleRelease -PemulatorAbi --console=plain
           mkdir -p "$RUNNER_TEMP/emulator"
-          for edition in standard plus; do cp app/build/outputs/apk/$edition/release/*.apk "$RUNNER_TEMP/emulator/$edition.apk"; done
+          cp app/build/outputs/apk/release/*.apk "$RUNNER_TEMP/emulator/gallery.apk"
           rm -rf app/build/outputs/apk && cp -r "$RUNNER_TEMP/apk-kept" app/build/outputs/apk
 
       - name: Launch check
@@ -257,14 +247,14 @@ jobs:
           target: default
           disable-animations: true
           script: |
-            for edition in standard plus; do adb uninstall app.roll.gallery > /dev/null 2>&1 || true; adb install "$RUNNER_TEMP/emulator/$edition.apk" || touch "$RUNNER_TEMP/launch-failed"; adb logcat -c; adb shell am start -W -n app.roll.gallery/.MainActivity; sleep 15; adb logcat -d -b crash >> "$RUNNER_TEMP/crash.txt" || true; if adb shell pidof app.roll.gallery > /dev/null && ! grep -q 'Process: app.roll.gallery' "$RUNNER_TEMP/crash.txt"; then echo "$edition opened and is still running."; else echo "$edition did not stay open."; touch "$RUNNER_TEMP/launch-failed"; adb logcat -d -b main,system,crash | grep -iE 'app\.roll\.gallery|AndroidRuntime|DEBUG|libc|FATAL|onnx' | tail -60 >> "$RUNNER_TEMP/crash.txt"; fi; adb shell am force-stop app.roll.gallery; done
+            adb install "$RUNNER_TEMP/emulator/gallery.apk" || touch "$RUNNER_TEMP/launch-failed"; adb logcat -c; adb shell am start -W -n app.roll.gallery/.MainActivity; sleep 15; adb logcat -d -b crash >> "$RUNNER_TEMP/crash.txt" || true; if adb shell pidof app.roll.gallery > /dev/null && ! grep -q 'Process: app.roll.gallery' "$RUNNER_TEMP/crash.txt"; then echo "Gallery opened and is still running."; else echo "Gallery did not stay open."; touch "$RUNNER_TEMP/launch-failed"; adb logcat -d -b main,system,crash | grep -iE 'app\.roll\.gallery|AndroidRuntime|DEBUG|libc|FATAL|onnx' | tail -60 >> "$RUNNER_TEMP/crash.txt"; fi
 
       - name: Report launch failure
         if: env.IS_RELEASE == 'true' || env.SHRUNK_TEST == 'true'
         run: |
           [ -e "$RUNNER_TEMP/launch-failed" ] || exit 0
           RETRACE=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/retrace | head -1)
-          "$RETRACE" "$(ls app/build/outputs/mapping/*Release/mapping.txt | head -1)" "$RUNNER_TEMP/crash.txt" > "$RUNNER_TEMP/trace.txt" 2>&1 \
+          "$RETRACE" "$(ls app/build/outputs/mapping/release/mapping.txt | head -1)" "$RUNNER_TEMP/crash.txt" > "$RUNNER_TEMP/trace.txt" 2>&1 \
             || cp "$RUNNER_TEMP/crash.txt" "$RUNNER_TEMP/trace.txt"
           trace=$(grep -E 'Exception|Error|Caused by|^\s*at |\sat ' "$RUNNER_TEMP/trace.txt" | head -40 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
           [ -z "$trace" ] && trace=$(tail -40 "$RUNNER_TEMP/trace.txt" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
@@ -291,5 +281,5 @@ jobs:
           tag_name: ${{ env.RELEASE_TAG }}
           target_commitish: ${{ inputs.ref || github.sha }}
           name: Gallery ${{ env.RELEASE_TAG }}
-          files: app/build/outputs/apk/*/release/*.apk
+          files: app/build/outputs/apk/release/*.apk
           body_path: ${{ runner.temp }}/notes.md

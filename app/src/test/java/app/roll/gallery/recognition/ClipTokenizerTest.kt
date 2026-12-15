@@ -42,7 +42,7 @@ class ClipTokenizerTest {
 
     /**
      * Checks the tokenizer against the reference one on the real vocabulary, using the files the
-     * Plus build writes (skipped when they haven't been built, as in a plain local checkout).
+     * build script (scripts/plus) writes (skipped when they haven't been built, as in a plain local checkout).
      */
     @Test
     fun matchesTheReferenceTokenizer() {

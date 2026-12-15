@@ -13,7 +13,7 @@ import java.nio.FloatBuffer
 import kotlin.math.min
 
 /**
- * Gallery Plus's face finder: YuNet finds faces and their landmarks, then each face is turned
+ * Gallery's face finder: YuNet finds faces and their landmarks, then each face is turned
  * and scaled so its eyes and mouth sit where SFace expects ([FACE_TEMPLATE]), cropped to
  * 112 × 112, and SFace turns it into a 128-number fingerprint. Both models come from the
  * OpenCV Zoo and run on the bundled cut-down ONNX Runtime, on the phone.

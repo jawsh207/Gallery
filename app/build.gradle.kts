@@ -20,7 +20,7 @@ android {
         ndk {
             abiFilters += "arm64-v8a"
             // CI's launch check runs on an x86_64 emulator, so its builds also carry x86_64
-            // libraries (Gallery Plus's model runtime is arm64 only, but launching doesn't use it).
+            // libraries (the model runtime is arm64 only, but launching doesn't use it).
             if (project.hasProperty("emulatorAbi")) abiFilters += "x86_64"
         }
     }
@@ -43,16 +43,8 @@ android {
         }
     }
 
-    // Two editions of the same app, with the same app id and keys so either installs over the
-    // other and keeps its settings and Locked folder: Gallery, and Gallery Plus, which adds
-    // reading text in photos with models and a cut-down ONNX Runtime built by
-    // scripts/plus/build.sh into build/plus/.
-    flavorDimensions += "edition"
-    productFlavors {
-        create("standard") { dimension = "edition" }
-        create("plus") { dimension = "edition" }
-    }
-    sourceSets.getByName("plus").assets.srcDir(rootProject.file("build/plus/assets"))
+    // The recognition models, built by scripts/plus/build.sh into build/plus/.
+    sourceSets.getByName("main").assets.srcDir(rootProject.file("build/plus/assets"))
 
     buildTypes {
         release {
@@ -121,15 +113,15 @@ dependencies {
     // Loading and caching thumbnails and full-size photos.
     implementation(libs.coil.compose)
 
-    // Background reading of text in photos (Plus); schedules work for when the phone is charging.
+    // Background reading of text in photos; schedules work for when the phone is charging.
     implementation(libs.androidx.work.runtime)
     // The cut-down ONNX Runtime, built from source by scripts/plus/build.sh.
-    "plusImplementation"(files(rootProject.file("build/plus/onnxruntime-plus.aar")))
+    implementation(files(rootProject.file("build/plus/onnxruntime-plus.aar")))
 
     testImplementation(libs.junit)
 }
 
-// APKs are named gallery-standard-dev.apk, gallery-plus-release.apk and so on.
+// APKs are named gallery-dev.apk and gallery-release.apk.
 base.archivesName.set("gallery")
 
 // A failing unit test prints what was expected and what came out, so CI can show it.

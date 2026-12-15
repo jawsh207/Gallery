@@ -21,13 +21,10 @@ screen refreshes by itself.
 
 Nothing goes over the network: the app has no internet access and uses no Google services.
 
-## Two editions
+## Recognition
 
-Gallery comes as **Gallery** and **Gallery Plus**. They're the same app (same app id, so either
-installs over the other and keeps its settings and Locked folder); Plus adds reading the text
-in photos, finding people and searching by description, which needs recognition models and a small engine to run them, so it's bigger. Code
-for Plus only lives in `app/src/plus/`, and the plain edition's stand-ins in `app/src/standard/`;
-`Edition.kt` in each says what that edition includes.
+Reading the text in photos, finding people and searching by description all happen on the phone,
+so Gallery carries small recognition models and an engine to run them.
 
 The models are PaddleOCR's small text finder (about 2.5 MB) and Latin-script text reader (about
 8 MB), the OpenCV Zoo's YuNet face finder (about 0.2 MB) and 8-bit SFace face matcher
@@ -47,12 +44,12 @@ lost too much accuracy, so they stay as they are.
 | --- | --- | --- |
 | Access | Asking for permission to see photos, with a way into Android's settings | `ui/access/AccessScreen.kt` |
 | Search | Finding photos by name, album, date or kind, with shortcuts before you type | `ui/search/SearchScreen.kt` |
-| Settings | Photo access, Media management, On this day, Folders in Photos, Text and people (Plus), version and licenses | `ui/settings/SettingsScreen.kt` |
+| Settings | Photo access, Media management, On this day, Folders in Photos, Text and people, version and licenses | `ui/settings/SettingsScreen.kt` |
 | Folders in Photos | Which folders show in the Photos tab | `ui/settings/FoldersScreen.kt` |
 | Edit date & time | Picking a new date and time for a photo | `ui/viewer/EditDate.kt` |
 | Photos tab | On this day, then every photo and video under date headers; pinch to zoom, select, fast-scroll | `ui/photos/PhotosTab.kt`, `MediaGrid.kt`, `FastScroller.kt` |
 | Videos tab | Every video, newest first, in the same grid as Photos | `ui/GalleryApp.kt` |
-| Collections tab | People (Plus), reorderable tiles (Favorites, Screenshots, Recently added, Duplicates, Locked folder, Trash), and every album | `ui/collections/CollectionsTab.kt` |
+| Collections tab | People, reorderable tiles (Favorites, Screenshots, Recently added, Duplicates, Locked folder, Trash), and every album | `ui/collections/CollectionsTab.kt` |
 | Album, Favorites, Videos, Screenshots, Recently added | One set of photos as its own grid | `ui/collections/SetScreens.kt` |
 | Create tab | Collage, Animation, Video maker and Moods | `ui/create/CreateTab.kt` |
 | Choosing for Create | Picking the photos (and clips) to make something from | `ui/create/MakeScreens.kt` |
@@ -67,8 +64,8 @@ lost too much accuracy, so they stay as they are.
 | Editor | Cropping, turning, Enhance and adjustments, filters and moods, Markup, then saving | `ui/editor/EditorScreen.kt`, `EditCanvas.kt`, `Markup.kt` |
 | Video editor | Trimming, turning, cutting to a shape, speed, removing sound, saving a frame | `ui/editor/VideoEditor.kt` |
 | Locked folder | Photos and videos hidden behind the screen lock | `ui/locked/LockedScreen.kt` |
-| Person | One person's photos, giving them a name, joining them with another person, and taking photos out of them or moving them to someone else (Plus) | `ui/people/People.kt` |
-| People in this photo | Every face found in a photo, and saying who each one is (Plus) | `ui/people/FacesInPhoto.kt` |
+| Person | One person's photos, giving them a name, joining them with another person, and taking photos out of them or moving them to someone else | `ui/people/People.kt` |
+| People in this photo | Every face found in a photo, and saying who each one is | `ui/people/FacesInPhoto.kt` |
 | Choosing a person | The list of people to tag a face as, with Someone new and Not a person | `ui/people/PersonPicker.kt` |
 | Details sheet | When it was taken, file, folder, size and camera settings | `ui/viewer/InfoSheet.kt` |
 | Photo frame setup | Choosing where a Photo frame widget takes its photos from | `widgets/FrameSetupActivity.kt` |
@@ -103,10 +100,9 @@ Settings. Every word you type must match. A word can be a kind ("videos", "photo
 language), or part of a file name, album name, folder or file type ("png"). Before you type,
 shortcuts list the kinds, every year you have photos from, and your biggest albums. Results can
 be selected and opened like the Photos tab, and the viewer pages through just the results.
-In Gallery, search doesn't look inside photos. In **Gallery Plus** a word also matches text read
-in the photo (see Text in photos).
+A word also matches text read in the photo (see Text in photos).
 
-**Search by description (Gallery Plus).** In the same background pass, each photo is shown to
+**Search by description.** In the same background pass, each photo is shown to
 TinyCLIP's image half (a small model from Microsoft, shrunk to 8-bit numbers), which turns it
 into a "fingerprint" of 512 numbers; similar-looking photos, and words describing them, get
 similar fingerprints. These are kept in a file in Gallery's private storage, about half a
@@ -118,7 +114,7 @@ years and months ("videos 2024") skip this. Results are still shown by date. It 
 English best. Settings → Text and people → Search by description shows how far it's got and
 can turn it off, which forgets the fingerprints.
 
-**Things (Gallery Plus).** Using the same fingerprints as search by description, Gallery Plus
+**Things.** Using the same fingerprints as search by description, Gallery
 sorts photos into Things on the Collections tab: Documents, Receipts, Selfies, Pets, Food,
 Landscapes, Flowers and Cars. Each Thing is described by a few phrases; a photo goes into the
 Thing whose phrase it's most like, as long as it's close enough and not closer to a phrase for
@@ -126,11 +122,11 @@ something else (people, rooms, buildings, streets, screenshots), which keeps nea
 They're worked out again a moment after more photos are fingerprinted, and appear once there are
 photos for them. Turning off Search by description turns Things off too.
 
-**Copy text (Gallery Plus).** When text was read in a photo, the viewer's menu has Text in
+**Copy text.** When text was read in a photo, the viewer's menu has Text in
 photo, which shows it to select part of or copy all of. It's the text read in the background,
 so it can have small mistakes.
 
-**People (Gallery Plus).** In the same background pass as the text, Gallery Plus looks for faces
+**People.** In the same background pass as the text, Gallery looks for faces
 in every photo (not videos, never the Locked folder), on the phone. YuNet finds each face and
 where its eyes, nose and mouth are; the face is turned and scaled so those land in the same
 places every time, and SFace turns it into a "fingerprint" of 128 numbers that comes out
@@ -161,7 +157,7 @@ over the first time. The models themselves don't change: they learn nothing, but
 corrections steer them. Settings → Text and people → Find people shows how far it's got and can
 turn it off, which forgets the faces found but keeps names and tags.
 
-**Text in photos (Gallery Plus).** In the background, Gallery Plus reads the text in every
+**Text in photos.** In the background, Gallery reads the text in every
 photo (not videos, and never the Locked folder) with its built-in models, on the phone: the
 finder marks where there's text, each spot is cut out and read, and the words go into a small
 text file in Gallery's private storage, so search can match signs, receipts, screenshots and
@@ -182,7 +178,7 @@ getting any left over; otherwise each uses 2 cores. Android normally stops backg
 after 10 minutes, so as soon as Gallery is open (Android allows it no sooner) the work turns
 into a foreground job, with a quiet "Getting photos ready for search" notification showing
 progress, and keeps going after Gallery is closed (Android allows this kind of job up to 6
-hours a day). Gallery Plus asks once to show notifications; without that, the work still runs
+hours a day). Gallery asks once to show notifications; without that, the work still runs
 but the notification is hidden.
 Settings → Text and people shows how many photos have been read, updating as it goes, can turn reading off (which
 deletes the text file) and can let it run without charging. The reader knows the Latin
@@ -200,8 +196,8 @@ both). If it takes one, tapping a photo hands it back; if it takes several, tap 
 select and press Done. The app gets access to just the photos you chose.
 
 **Settings.** On this day turns the memories row on or off, Folders in Photos picks which
-folders show in the Photos tab, Stack similar shots turns stacks on or off, and in Gallery Plus the Text in
-photos switches; these are stored in Gallery's own private settings file. Photo access shows whether Gallery sees everything or only photos you picked,
+folders show in the Photos tab, Stack similar shots turns stacks on or off, and Text and people has the switches
+for looking at photos; these are stored in Gallery's own private settings file. Photo access shows whether Gallery sees everything or only photos you picked,
 and opens the dialog to pick more (or Android's settings, to take access back). Media
 management opens Android's switch for it and shows whether it's on. About shows the version
 and the licenses.
@@ -464,17 +460,17 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 | Copying and moving files, and setting the wallpaper | `data/MediaWriter.kt` |
 | Share sheet and change confirmations | `ui/components/MediaActions.kt`, `ui/Actions.kt` |
 | Zooming, panning and swipe-to-close in the viewer | `ui/viewer/Gestures.kt` |
-| What each edition includes | `Edition.kt` in `app/src/standard/` and `app/src/plus/` |
-| Reading text in a photo (Plus) | `app/src/plus/.../recognition/PaddleTextReader.kt`, `recognition/TextReader.kt` |
+| Opening the recognition models | `recognition/Recognizers.kt` |
+| Reading text in a photo | `recognition/PaddleTextReader.kt`, `recognition/TextReader.kt` |
 | Sizing images for the models, finding text boxes, turning scores into characters | `recognition/OcrMath.kt` |
 | The file of text read in photos | `recognition/TextIndex.kt` |
 | Looking at photos in the background (text, faces and descriptions), and scheduling it | `recognition/RecognitionWorker.kt` |
 | The notification shown while photos are being looked at | `recognition/ScanNotification.kt` |
-| Asking once to show that notification (Plus) | `ui/components/AskForNotifications.kt` |
+| Asking once to show that notification | `ui/components/AskForNotifications.kt` |
 | Dates from file names, keeping dates on files Gallery writes, and changing a photo's date | `data/FileDates.kt` |
 | Counting the phone's performance cores | `recognition/CpuCores.kt` |
-| Loading a model with its number of processor cores (Plus) | `app/src/plus/.../recognition/Sessions.kt` |
-| Finding faces and fingerprinting them (Plus) | `app/src/plus/.../recognition/YuNetFaceFinder.kt`, `recognition/FaceFinder.kt` |
+| Loading a model with its number of processor cores | `recognition/Sessions.kt` |
+| Finding faces and fingerprinting them | `recognition/YuNetFaceFinder.kt`, `recognition/FaceFinder.kt` |
 | Reading the face finder's output, straightening faces, comparing and grouping them | `recognition/FaceMath.kt` |
 | The file of faces found, and reading names saved by older versions | `recognition/FaceIndex.kt` |
 | Turning faces into people with the corrections applied, what became of each face in a photo, making names searchable | `recognition/People.kt` |
@@ -485,7 +481,7 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 | Sorting photos into Things | `recognition/Things.kt`, `ui/collections/Things.kt` |
 | Showing and copying text read in a photo | `ui/viewer/PhotoText.kt` |
 | Splitting search words into CLIP's word pieces | `recognition/ClipTokenizer.kt` |
-| TinyCLIP's image and text halves (Plus) | `app/src/plus/.../recognition/TinyClip.kt` |
+| TinyCLIP's image and text halves | `recognition/TinyClip.kt` |
 | Building the models and the cut-down runtime | `scripts/plus/build.sh`, `prepare_models.py`, `models.txt`, `ort_settings.json` |
 | Video playback | `ui/viewer/Pages.kt` |
 | Finding the video inside a motion photo | `data/MotionPhotos.kt` |
@@ -499,6 +495,6 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 
 ## Tests
 
-The rules that don't need a phone (day and month grouping, header wording, album order, search matching, pick requests, album names and folders, memories, motion photo metadata, the text finder's boxes and reader's characters, the text file's lines, face finding, straightening, grouping and naming, tags, merging, Not them and Not a person, finding a tagged face again, the pet check's choice and crop, the faces and corrections files' lines, description fingerprints and matching, sorting into Things, the word-piece splitter (checked against CLIP's own when the Plus models are built), duplicate fingerprints and grouping, collage layouts, gaps and crops, video trim, speed and crop maths, stacks, animation timing, the Collections tiles' order, Screenshots and Recently added, editing maths and saved-file names, highlights, shadows and Enhance, where locked items go back to, the
+The rules that don't need a phone (day and month grouping, header wording, album order, search matching, pick requests, album names and folders, memories, motion photo metadata, the text finder's boxes and reader's characters, the text file's lines, face finding, straightening, grouping and naming, tags, merging, Not them and Not a person, finding a tagged face again, the pet check's choice and crop, the faces and corrections files' lines, description fingerprints and matching, sorting into Things, the word-piece splitter (checked against CLIP's own when the models are built), duplicate fingerprints and grouping, collage layouts, gaps and crops, video trim, speed and crop maths, stacks, animation timing, the Collections tiles' order, Screenshots and Recently added, editing maths and saved-file names, highlights, shadows and Enhance, where locked items go back to, the
 drag-to-select range, number and size formatting, camera names, and the widgets' choices of memory and photo) have tests in `app/src/test/`.
 They run before every build.

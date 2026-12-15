@@ -5,5 +5,5 @@
 # through its no-argument constructor by reflection; R8's full mode strips it otherwise.
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
 
-# Gallery Plus: ONNX Runtime's native code calls back into its Java classes by name.
+# ONNX Runtime's native code calls back into its Java classes by name.
 -keep class ai.onnxruntime.** { *; }

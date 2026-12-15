@@ -11,8 +11,6 @@ This product includes:
 
 - Coil (https://github.com/coil-kt/coil), under the Apache License 2.0, to load and cache images.
 
-Gallery Plus also includes:
-
 - ONNX Runtime (https://github.com/microsoft/onnxruntime), Copyright (c) Microsoft Corporation,
   under the MIT License, built from source with only the operators its models use.
 

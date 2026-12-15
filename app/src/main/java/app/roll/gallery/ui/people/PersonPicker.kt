@@ -53,7 +53,7 @@ sealed interface PersonPick {
 }
 
 /**
- * A sheet for choosing a person (Gallery Plus): "Someone new" (asks for a name), then everyone in
+ * A sheet for choosing a person: "Someone new" (asks for a name), then everyone in
  * [people] apart from [exclude], with their pictures. [withNotAPerson] and [withUntag] add those
  * choices, for tagging a single face.
  */

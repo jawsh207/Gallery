@@ -24,7 +24,7 @@ class AppSettings(private val context: Context) {
         context.settingsStore.edit { it[SHOW_MEMORIES] = show }
     }
 
-    /** Whether Gallery Plus reads the text in photos for search. On unless turned off. */
+    /** Whether Gallery reads the text in photos for search. On unless turned off. */
     val readText: Flow<Boolean> = context.settingsStore.data.map { it[READ_TEXT] ?: true }
 
     /** Turns reading text in photos on or off. */
@@ -40,7 +40,7 @@ class AppSettings(private val context: Context) {
         context.settingsStore.edit { it[READ_TEXT_CHARGING] = on }
     }
 
-    /** Whether Gallery Plus finds faces and groups them into people. On unless turned off. */
+    /** Whether Gallery finds faces and groups them into people. On unless turned off. */
     val findPeople: Flow<Boolean> = context.settingsStore.data.map { it[FIND_PEOPLE] ?: true }
 
     /** Turns finding people on or off. */
@@ -48,7 +48,7 @@ class AppSettings(private val context: Context) {
         context.settingsStore.edit { it[FIND_PEOPLE] = on }
     }
 
-    /** Whether Gallery Plus fingerprints photos for searching by description. On unless turned off. */
+    /** Whether Gallery fingerprints photos for searching by description. On unless turned off. */
     val describePhotos: Flow<Boolean> = context.settingsStore.data.map { it[DESCRIBE] ?: true }
 
     /** Turns searching by description on or off. */
@@ -56,7 +56,7 @@ class AppSettings(private val context: Context) {
         context.settingsStore.edit { it[DESCRIBE] = on }
     }
 
-    /** Whether Gallery Plus has already asked once to show notifications. */
+    /** Whether Gallery has already asked once to show notifications. */
     val askedNotifications: Flow<Boolean> = context.settingsStore.data.map { it[ASKED_NOTIFICATIONS] ?: false }
 
     /** Notes that the notification question was asked, so it isn't asked again. */
