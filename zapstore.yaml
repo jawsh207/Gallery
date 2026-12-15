@@ -1,0 +1,27 @@
+# The Zapstore listing (zapstore.dev). New releases come from this repository's GitHub releases:
+# Zapstore reads each release's notes and its signed gallery-release.apk. The icon and name come
+# from the APK. See README › Zapstore.
+repository: https://github.com/jawsh207/Gallery
+release_filter: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+match: '^gallery-release\.apk$'
+
+summary: A photo gallery that searches what's in your photos, all on the phone
+description: |
+  A gallery for Android 16 and up, in your wallpaper's colours. Everything stays on the phone:
+  no account, no cloud and no internet permission.
+
+  - **Search** by what's in a photo ("red car"), the text in it, who's in it, its
+    album or its date. All worked out on the phone.
+  - **People** groups the faces in your photos, and **Things** sorts out documents, receipts,
+    pets, food and more. Each can be turned off.
+  - **Editor** with crop, filters, one-tap Enhance, light and colour, and markup, plus a video
+    editor to trim, turn and change speed.
+  - **Create** collages, animations and slideshow videos with your own music.
+  - **Locked folder** behind your screen lock, duplicate finder, albums, stacks, memories and
+    home screen widgets.
+  - Favorites and trash are Android's own, so other apps see the same ones.
+
+  The download is about 88 MB, because the recognition models come inside the app.
+license: Apache-2.0
+website: https://github.com/jawsh207/Gallery
+tags: [gallery, photos, offline, privacy, material-you]
