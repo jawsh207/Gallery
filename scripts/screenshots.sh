@@ -149,9 +149,19 @@ open_app() {
 PKG=app.roll.gallery
 # Looking at photos in the background waits for charging, and can't run on the emulator.
 adb shell dumpsys battery unplug
-for folder in DCIM Pictures; do adb push "$PHOTOS/$folder/." "/sdcard/$folder/" > /dev/null || echo "::warning::Couldn't copy $folder."; done
+# A slow emulator can report its own System UI as not responding; keep that off the pictures.
+adb shell settings put global hide_error_dialogs 1
+# Shared storage won't let the shell create these files, so they're written underneath it with
+# root, owned as Android's own storage files are, and then Android is told to look for them.
+adb root > /dev/null 2>&1; sleep 3; adb wait-for-device
+for folder in DCIM Pictures; do
+  adb shell mkdir -p "/data/media/0/$folder"
+  adb push "$PHOTOS/$folder/." "/data/media/0/$folder/" > /dev/null || echo "::warning::Couldn't copy $folder."
+  adb shell "chown -R media_rw:media_rw /data/media/0/$folder && find /data/media/0/$folder -type d -exec chmod 0771 {} + && find /data/media/0/$folder -type f -exec chmod 0660 {} +"
+done
 adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null
-sleep 5
+sleep 10
+echo "Pictures Android found: $(adb shell content query --uri content://media/external/images/media --projection _id | grep -c '^Row')"
 
 adb install "$APK" || { echo "::error::Couldn't install the APK."; exit 1; }
 # Gesture navigation, as on a phone set up today.

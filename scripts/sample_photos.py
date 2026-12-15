@@ -291,6 +291,7 @@ def main():
         exif = Image.Exif()
         exif[0x0132] = taken.strftime("%Y:%m:%d %H:%M:%S")
         exif.get_ifd(0x8769)[0x9003] = taken.strftime("%Y:%m:%d %H:%M:%S")
+        exif.get_ifd(0x8769)[0x9011] = "+00:00"  # Android ignores the date without a time zone
         path = out / folder / taken.strftime("IMG_%Y%m%d_%H%M%S.jpg")
         path.parent.mkdir(parents=True, exist_ok=True)
         picture.save(path, quality=92, exif=exif)
