@@ -10,6 +10,14 @@ Everything stays on the phone. Gallery has no account, no cloud and no internet 
 uses no Google services: it reads and changes the photos and videos in Android's shared media
 store, so other apps see the same favorites and trash.
 
+## Screenshots
+
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="200" alt="Photos, with memories and date headers"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="200" alt="A photo in the viewer"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="200" alt="Filters in the editor">
+
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="200" alt="Collections and albums"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="200" alt="Search"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="200" alt="Making a collage, animation or video">
+
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="200" alt="Photos in the dark theme">
+
 ## Features
 
 - **Photos:** every photo and video, newest first, under Today, Yesterday, weekday and date

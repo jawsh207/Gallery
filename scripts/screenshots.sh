@@ -130,12 +130,12 @@ hide_keyboard() {
   fi
 }
 
-# Taps the photo in the given column (1 to 3) of the first row under a date header. Photos have
+# Taps the photo in the given column (1 to 4) of the first row under a date header. Photos have
 # no label to find them by, so it goes by where they are.
 tap_photo() {
   local at
   at=$(find_node "$1") || { echo "::warning title=Screenshots::No \"$1\" header."; return 1; }
-  adb shell input tap $(( $2 * 360 - 180 )) $(( ${at#* } + 260 ))
+  adb shell input tap $(( $2 * 270 - 135 )) $(( ${at#* } + 260 ))
   sleep 3
 }
 
