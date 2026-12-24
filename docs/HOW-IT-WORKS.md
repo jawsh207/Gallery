@@ -492,7 +492,7 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 | The widgets' sizes, update period and layout | `res/xml/memories_widget_info.xml`, `res/xml/photo_frame_widget_info.xml`, `res/layout/widget_photo.xml` |
 | The shortcuts on Gallery's icon | `Shortcuts.kt` |
 | Opening a screen from a widget or shortcut | `intents/OpenScreen.kt`, `ui/GalleryApp.kt` |
-| Publishing on Zapstore, by hand from the Actions tab: the store listing, the publish and claim workflows, and the one file they add to Zapstore's publishing tool | `zapstore.yaml`, `.github/workflows/zapstore-publish.yml`, `.github/workflows/zapstore-claim.yml`, `.github/zapstore/ci_proof_signer.go` |
+| Publishing on Zapstore, by hand from the Actions tab: the store listing, the publish and claim workflows, and the added file and patch they build into Zapstore's publishing tool | `zapstore.yaml`, `.github/workflows/zapstore-publish.yml`, `.github/workflows/zapstore-claim.yml`, `.github/zapstore/ci_proof_signer.go`, `.github/zapstore/zsp-signer.patch` |
 | Store screenshots, taken by hand from the Actions tab: builds the app, walks through its screens on an emulator with pictures drawn for it, and pushes them to the `screenshots` branch; the chosen ones are kept for the README and the Zapstore listing | `.github/workflows/screenshots.yml`, `scripts/screenshots.sh`, `scripts/sample_photos.py`, `fastlane/metadata/android/en-US/images/phoneScreenshots/` |
 
 ## Tests
