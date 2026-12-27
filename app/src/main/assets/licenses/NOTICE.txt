@@ -1,0 +1,37 @@
+Gallery
+
+Copyright 2026 jawsh207
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes:
+
+- Google Sans Flex, unmodified, from https://github.com/google/fonts/tree/main/ofl/googlesansflex,
+  under the SIL Open Font License 1.1 (app/src/main/assets/licenses/google_sans_flex_OFL.txt).
+  Google Sans Flex is a trademark of Google LLC; this project is not affiliated with Google.
+
+- Coil (https://github.com/coil-kt/coil), under the Apache License 2.0, to load and cache images.
+
+- ONNX Runtime (https://github.com/microsoft/onnxruntime), Copyright (c) Microsoft Corporation,
+  under the MIT License, built from source with only the operators its models use.
+
+- PaddleOCR's PP-OCRv3 text detection and PP-OCRv5 Latin text recognition models
+  (https://github.com/PaddlePaddle/PaddleOCR), under the Apache License 2.0, as converted to
+  ONNX in https://huggingface.co/monkt/paddleocr-onnx (Apache License 2.0). Modified: both
+  are converted to ONNX Runtime's format, and the recognition model is reduced to 8-bit
+  numbers when that reads test lines as well as the original (scripts/plus/prepare_models.py).
+
+- YuNet face detection (face_detection_yunet_2023mar), from the OpenCV Zoo
+  (https://github.com/opencv/opencv_zoo), under the MIT License. Converted to ONNX Runtime's
+  format.
+
+- SFace face recognition, 8-bit (face_recognition_sface_2021dec_int8), from the OpenCV Zoo, under
+  the Apache License 2.0. Converted to ONNX Runtime's format.
+
+- TinyCLIP ViT-39M/16 + Text-19M, YFCC-15M (https://github.com/wkcn/TinyCLIP), Copyright (c)
+  Microsoft Corporation, under the MIT License, as converted to ONNX in
+  https://huggingface.co/onnx-community/TinyCLIP-ViT-39M-16-Text-19M-YFCC15M-ONNX, with its
+  tokenizer's vocabulary and merge rules. Modified: split into its image and text halves, both reduced to 8-bit numbers where
+  that leaves their fingerprints nearly unchanged, and converted to ONNX Runtime's format.
+
+The licence texts of ONNX Runtime (with its own third-party notices), YuNet and TinyCLIP ship inside
+the app at assets/licenses/. The Apache License 2.0 is there as LICENSE.txt.
