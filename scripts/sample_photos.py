@@ -294,6 +294,7 @@ def main():
         exif.get_ifd(0x8769)[0x9011] = "+00:00"  # Android ignores the date without a time zone
         path = out / folder / taken.strftime("IMG_%Y%m%d_%H%M%S.jpg")
         path.parent.mkdir(parents=True, exist_ok=True)
+        exif.get_ifd(0x8825).update({1: "N", 2: (40.0, 26.0, 46.0), 3: "W", 4: (79.0, 58.0, 56.0)})
         picture.save(path, quality=92, exif=exif)
     print(f"Drew {len(PHOTOS)} pictures in {out}")
 
