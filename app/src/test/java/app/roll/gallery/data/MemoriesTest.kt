@@ -41,6 +41,40 @@ class MemoriesTest {
     }
 
     @Test
+    fun theWindowReachesAcrossNewYear() {
+        val newYear = LocalDate.of(2027, 1, 1)
+        val items = listOf(
+            testMedia(1, at(2026, 12, 30)), // two days ago, not a year
+            testMedia(2, at(2026, 1, 2)),
+            testMedia(3, at(2025, 12, 30)),
+            testMedia(4, at(2024, 12, 31)),
+        )
+        val memories = memoriesFor(items, newYear, UTC, minimum = 1)
+        assertEquals(listOf(1, 2), memories.map { it.yearsAgo })
+        assertEquals(listOf(2L, 3L), memories[0].items.map { it.id })
+        val memoriesBefore = memoriesFor(listOf(testMedia(5, at(2026, 1, 1))), LocalDate.of(2026, 12, 30), UTC, minimum = 1)
+        assertEquals(listOf(1), memoriesBefore.map { it.yearsAgo })
+    }
+
+    @Test
+    fun videosAndScreenRecordingsArentMemories() {
+        val items = listOf(
+            testMedia(1, at(2025, 11, 16), isVideo = true),
+            testMedia(2, at(2025, 11, 16), path = "Movies/Screen recordings/"),
+        )
+        assertEquals(emptyList<Memory>(), memoriesFor(items, today, UTC, minimum = 1))
+    }
+
+    @Test
+    fun anOpenedMemoryLeavesOutHiddenFolders() {
+        val shown = List(10) { testMedia(100L + it, at(2026, 11, 10), albumId = 1) }
+        val hidden = List(10) { testMedia(200L + it, at(2026, 11, 12), albumId = 2) }
+        val library = Library(hidden + shown, emptyList(), albumPrefs = AlbumPrefs(hidden = setOf(2L)))
+        val card = library.memories(today, UTC).single()
+        assertEquals(shown.map { it.id }, card.items.map { it.id })
+    }
+
+    @Test
     fun recentHighlightsAndBusyDaysJoinOnThisDay() {
         val today = java.time.LocalDate.of(2026, 11, 16)
         val recent = List(10) { testMedia(100L + it, at(2026, 11, 10)) }

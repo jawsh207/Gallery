@@ -61,10 +61,22 @@ data class Library(
     val albumPrefs: AlbumPrefs = AlbumPrefs(),
 ) {
     /** What the Photos grid shows: everything except folders kept out of it (still albums). */
-    val timeline: List<Media> get() = if (albumPrefs.hidden.isEmpty()) items else items.filter { it.albumId !in albumPrefs.hidden }
+    val timeline: List<Media> by lazy { if (albumPrefs.hidden.isEmpty()) items else items.filter { it.albumId !in albumPrefs.hidden } }
 
     /** The albums, as arranged in the Collections tab (see [buildAlbums]). */
-    val albums: List<Album> get() = buildAlbums(items, albumPrefs)
+    val albums: List<Album> by lazy { buildAlbums(items, albumPrefs) }
+
+    @Volatile private var memoriesMade: Triple<LocalDate, ZoneId, List<Memory>>? = null
+
+    /**
+     * The memories for [today], from what the Photos tab shows (see [allMemories]). Worked out once
+     * for each day and kept, so a card, the viewer it opens and the widget always agree, and
+     * screens don't wait for it: the library is loaded with today's already made.
+     */
+    fun memories(today: LocalDate, zone: ZoneId): List<Memory> {
+        memoriesMade?.let { (day, where, made) -> if (day == today && where == zone) return made }
+        return allMemories(timeline, today, zone).also { memoriesMade = Triple(today, zone, it) }
+    }
 
     /** One album's items, newest first. */
     fun album(albumId: Long): List<Media> = items.filter { it.albumId == albumId }
@@ -105,7 +117,7 @@ sealed interface MediaSet {
     /** Photos Gallery sorted into the Thing called [name] (documents, pets, food...). */
     data class Thing(val name: String) : MediaSet
 
-    /** Today's memory named [key] (see [Memory.key] and [allMemories]). */
+    /** Today's memory named [key] (see [Memory.key] and [Library.memories]). */
     data class Memory(val key: String) : MediaSet
     /** The photos of one person, by the person's key. */
     data class Person(val key: String) : MediaSet
@@ -140,5 +152,5 @@ fun Library.itemsIn(
     is MediaSet.Search -> searchMedia(items, set.query, words, locale, zone, descriptionMatches(set.query), photoText)
     is MediaSet.Person -> personPhotos(set.key).let { ids -> items.filter { it.id in ids } }
     is MediaSet.Thing -> thingPhotos(set.name).toHashSet().let { ids -> items.filter { it.id in ids } }
-    is MediaSet.Memory -> allMemories(items, LocalDate.now(zone), zone).firstOrNull { it.key == set.key }?.items.orEmpty()
+    is MediaSet.Memory -> memories(LocalDate.now(zone), zone).firstOrNull { it.key == set.key }?.items.orEmpty()
 }

@@ -37,13 +37,14 @@ const val HIGHLIGHT_LIMIT = 40
  * rest so one busy afternoon doesn't fill them.
  */
 fun allMemories(items: List<Media>, today: LocalDate, zone: ZoneId, minimum: Int = 3, busyDay: Int = 20): List<Memory> {
+    val days = DayFinder(zone)
     val photos = items.filter { !it.isVideo && !isScreenshot(it) }
     val recentStart = today.minusDays(RECENT_HIGHLIGHT_DAYS)
-    val recent = photos.filter { it.day(zone) > recentStart && it.day(zone) <= today }
+    val recent = photos.filter { val d = days.dayOf(it); d > recentStart && d <= today }
     val highlights = if (recent.size >= minimum * 3) listOf(Memory(0, pickHighlights(recent), recent = true)) else emptyList()
     val busy = photos
-        .filter { val d = it.day(zone); d <= recentStart && d > today.minusYears(1) }
-        .groupBy { it.day(zone) }
+        .filter { val d = days.dayOf(it); d <= recentStart && d > today.minusYears(1) }
+        .groupBy { days.dayOf(it) }
         .filterValues { it.size >= busyDay }
         .entries.sortedByDescending { it.value.size }
         .take(2)
@@ -69,21 +70,24 @@ const val MEMORY_WINDOW_DAYS = 3
 
 /**
  * The "On this day" memories for [today]: for each earlier year, the photos taken within
- * [MEMORY_WINDOW_DAYS] days of the same date, newest year first. Screenshots are left out (they
- * rarely make good memories), as are years with fewer than [minimum] photos. February 29th is
+ * [MEMORY_WINDOW_DAYS] days of the same date, newest year first. The nearest anniversary counts
+ * even across New Year, so on January 1st a photo from December 30th, two days before that date a
+ * year ago, is "1 year ago". Videos and screenshots are left out (they rarely make good
+ * memories), as are years with fewer than [minimum] photos. February 29th is
  * matched against the 28th in other years.
  */
 fun memoriesFor(items: List<Media>, today: LocalDate, zone: ZoneId, minimum: Int = 3): List<Memory> {
     val byYear = HashMap<Int, MutableList<Media>>()
+    val date = MonthDay.from(today)
+    val days = DayFinder(zone)
     for (item in items) {
-        if (isScreenshot(item)) continue
-        val day = item.day(zone)
-        val yearsAgo = today.year - day.year
-        if (yearsAgo <= 0) continue
-        val anniversary = MonthDay.from(today).atYear(day.year)
-        if (abs(ChronoUnit.DAYS.between(anniversary, day)) <= MEMORY_WINDOW_DAYS) {
-            byYear.getOrPut(yearsAgo) { ArrayList() } += item
-        }
+        if (item.isVideo || isScreenshot(item)) continue
+        val day = days.dayOf(item)
+        val year = (day.year - 1..day.year + 1).firstOrNull { year ->
+            abs(ChronoUnit.DAYS.between(date.atYear(year), day)) <= MEMORY_WINDOW_DAYS
+        } ?: continue
+        val yearsAgo = today.year - year
+        if (yearsAgo > 0) byYear.getOrPut(yearsAgo) { ArrayList() } += item
     }
     return byYear.filterValues { it.size >= minimum }
         .map { (years, media) -> Memory(years, media) }

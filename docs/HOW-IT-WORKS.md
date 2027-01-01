@@ -211,7 +211,8 @@ and the licenses.
 - **Busy days:** up to two of the past year's days with 20 or more photos (older than the last
   two weeks), labelled with the date, up to 40 photos each.
 
-Screenshots and videos don't count, nor folders kept out of Photos. Tapping a card opens those
+The nearest anniversary counts, even across New Year: on January 1st, photos from December 30th
+of a year earlier are in "1 year ago". Screenshots, screen recordings and videos don't count, nor folders kept out of Photos. Tapping a card opens those
 photos as a slideshow. The row can be turned off in Settings (On this day).
 
 **Slideshow.** From the viewer's menu, or by opening a memory. The controls hide and a new
@@ -236,7 +237,7 @@ Unfavorite, when everything selected already is), Add to album and Trash.
 an album, Favorites, Videos or the trash. Tap to show or hide the controls and Android's bars.
 Pinch or double-tap to zoom; while zoomed in, dragging moves the photo instead of changing
 photo. Drag down to close, drag up to open the details. The thumbnail shows at once while the
-full photo loads.
+full photo loads. GIFs and other moving pictures play.
 
 **Editing.** Edit (next to Share in the viewer, for photos) opens the editor on a screen-sized
 copy of the photo, so every change shows at once. Crop has a straighten slider (up to 45° either way,
@@ -258,15 +259,21 @@ Teal & orange. Each is shown on a small copy of the photo. Straightening zooms t
 corners, so a small tilt loses a little of the edges. Holding the photo shows the original
 colours. Nothing changes until you save. **Save**
 writes over the original, after Android asks you to allow it (unless Media management is on);
-it's offered only for JPEG, PNG and WebP, the formats Android can write back. **Save as copy**
+it's offered only for JPEG, PNG and WebP, the formats Android can write back, and only when nothing
+would be lost for good: motion photos (which would lose their video), photos bigger than 8192 pixels
+and ones Android won't let Gallery read whole are saved as a copy instead. The edited photo is first
+written to a file of Gallery's own and checked, and the original is kept aside until it has been
+completely replaced. If saving fails the original is put back; if the app is stopped part way, that
+happens the next time it opens (or the original is saved beside it as "name-recovered"). **Save as copy**
 leaves the original and adds "name-edited" next to it (or in Pictures/Edited if that folder
 can't hold photos). Saving works on the full-size photo, up to 8192 pixels on its longer side,
-and carries over the date and camera details. Leaving with unsaved edits asks first.
+and carries over the date, camera details and location. Leaving with unsaved edits asks first.
 
 **Edit from other apps.** "Edit" on a new screenshot (and in other apps that offer it) can open
 Gallery's editor, and the share sheet has "Edit in Gallery" for photos. When the other app
 allows changing the original (Edit usually does), Save writes over it; otherwise the edit is
-saved as a copy in Pictures/Edited. Closing the editor goes back to the other app.
+saved as a copy in Pictures/Edited. A short message says whether it was saved, and the other app is
+told where. Closing the editor goes back to the other app.
 
 **Editing videos.** Edit in the viewer opens the video editor for videos. Drag the two ends of
 the bar under the video to trim it; the kept part plays on a loop. The turn button turns it a
@@ -275,7 +282,8 @@ turning), with the parts cut off dimmed; the speed chips go from a quarter speed
 (the sound changes speed too, keeping its pitch); and Remove sound takes the sound out. The photo
 button saves the frame on screen as a photo in Pictures/Gallery. Save as copy makes a new MP4
 beside the original, named like "VID_1234-edited.mp4" and dated as the original, with a
-progress bar and Cancel; the original isn't changed. It's done on the phone with Media3's
+progress bar and Cancel; the original isn't changed. Playback stops when you leave the app, but
+saving carries on, with a notification (the same goes for videos made in Create). It's done on the phone with Media3's
 Transformer.
 
 **Videos.** The video on screen plays by itself, with a play/pause button and seek bar that
@@ -291,8 +299,7 @@ the photo file; nothing is copied out. It doesn't play during a slideshow.
 
 **Details.** The date and time it was taken, the file name, resolution and size, the folder it's
 in, and, for photos, the camera and its settings (aperture, shutter speed, focal length, ISO).
-In the trash, the date Android will delete it for good. Gallery doesn't read where a photo was
-taken.
+In the trash, the date Android will delete it for good. Where a photo was taken isn't shown.
 
 **Collections tiles.** The top of the Collections tab has a tile each for Favorites,
 Screenshots, Recently added, Duplicates, the Locked folder and Trash. Reorder (under them) lets
@@ -364,7 +371,8 @@ bottom says how many items were moved or copied, or how many couldn't be.
 background, showing how far it's got. For each photo it shrinks Android's small thumbnail to
 9 × 8 pixels and notes, for each pixel, whether it's brighter than the next: a 64-bit
 "fingerprint" that stays the same when a photo is resized or recompressed. Photos with the same
-file size and (almost) the same fingerprint are **copies**, wherever they are. Photos taken
+file size and (almost) the same fingerprint are then read in full, and ones with exactly the same
+contents are **copies**, wherever they are. Photos taken
 within two minutes of each other with close fingerprints are **similar shots** (bursts and
 retakes). In each group, the suggested keeper is a favorite if there is one, otherwise the one
 with the most pixels, then the biggest file, then the oldest; everything else is ticked. Tap
@@ -375,14 +383,16 @@ saved.
 **Locked folder.** On the Collections tab. "Move to Locked folder" (in a photo's menu, or the
 menu at the top while selecting) copies the items into Gallery's own private storage, then asks
 Android to delete the originals (no question if Media management is on); if you say no, the
-copies are removed, so nothing is ever in both places. Locked items are hidden from the Photos
+copies are removed, so nothing is ever in both places. The copies keep where each photo was taken;
+if Gallery isn't allowed to read that, it asks for it, and if refused checks with you before locking
+without it. Locked items are hidden from the Photos
 tab, albums, search and every other app. Opening the folder asks for your screen lock
 (fingerprint, face, or PIN, pattern or password), and it needs the phone to have one. It locks
 again as soon as Gallery leaves the screen, and a locked-folder viewer closes when that happens.
 Screenshots and screen recording are blocked while it's showing, and the recent apps list shows
 it blank. Inside, items can be viewed, moved out (back to the folder they came from, or to
 Pictures if Android won't allow that folder) or deleted for good; there's no trash here and no
-sharing. The folder is excluded from Android's backups and from moving to a new phone, and it
+sharing. The folder is left out of Android's backups and of moving to a new phone, and it
 is deleted if Gallery is uninstalled, which the folder itself warns about. Each item is its file
 plus a small note of its name, type, dates, size and original folder.
 
@@ -399,7 +409,8 @@ again; two frames on the same set show different photos. When you place it, it a
 photos come from: Favorites (every photo until you have favorites), all photos in the Photos
 tab, or one album. Long-press the widget and open its settings to change that. Tapping it
 opens the photo in the viewer. Both widgets are resizable, take their corners and colours from
-the home screen and wallpaper, and redraw themselves every three hours. They only look at the
+the home screen and wallpaper, and redraw themselves every three hours, and when something leaves
+Photos while Gallery is open (trashed, deleted or locked). They only look at the
 media store, so Locked folder items and the trash never appear in them. Without photo access
 they say so, and a tap opens Gallery to ask.
 
@@ -413,10 +424,15 @@ folder photos directly.
 30 days after they're trashed. From the trash you can restore or delete items one at a time,
 by selection, or empty it all at once after confirming.
 
+**Backups.** Android's backup, and moving to a new phone, take only Gallery's settings. Everything
+found in your photos (text, faces, people's names and corrections, descriptions) and the Locked folder
+stay on the phone; a new phone looks through the photos again, and names have to be given again.
+
 **Access.** Gallery asks for photos and videos when it first opens. If you choose "Select
 photos", it shows only those, with a card offering to allow all. If you've said no, the access
 screen can open the app's Android settings. Access is checked again whenever you come back to
-the app.
+the app. Along with the photos it asks to read where they were taken, only so that copies, edits and
+locked photos keep it: Android otherwise blanks it out of everything Gallery reads.
 
 **Theme.** Colours come from your wallpaper and follow light or dark mode; the viewer is always
 dark. Text is set in Google Sans Flex, bundled with the app.
@@ -441,12 +457,14 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 | Keeping the library loaded and refreshing it when the media store changes | `ui/GalleryViewModel.kt`, `util/ContentChanges.kt` |
 | Keeping, listing, restoring and deleting Locked folder files | `data/LockedFolder.kt` |
 | Asking for the screen lock, blocking screenshots, moving items in | `ui/locked/LockedAccess.kt` |
-| Keeping the Locked folder out of backups | `res/xml/data_extraction_rules.xml` |
+| Reading files whole, location included, for anything that copies them | `data/Originals.kt` |
+| Keeping the original safe while an edit is saved over it, and putting it back | `data/EditBackups.kt` |
+| Keeping everything but the settings out of backups | `res/xml/data_extraction_rules.xml` |
 | Grid thumbnails from Android's own thumbnail cache (or the file, for locked items) | `image/Thumbnails.kt`, `GalleryApplication.kt` |
 | Picking memories: On this day, Recent highlights, busy days | `data/Memories.kt` |
 | Gallery's own settings | `data/Settings.kt` |
 | Grouping duplicates and choosing what to keep | `data/Duplicates.kt` |
-| Working out a photo's fingerprint from its thumbnail | `data/PhotoHash.kt` |
+| Working out a photo's fingerprint from its thumbnail, and checking files are exact copies | `data/PhotoHash.kt` |
 | Running the duplicate search in the background | `ui/GalleryViewModel.kt` |
 | What an edit is, colour maths, straighten zoom, crop shapes and dragging the crop frame | `data/Edits.kt` |
 | Drawing edits and saving the result | `data/EditRenderer.kt` |
@@ -465,6 +483,9 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 | Sizing images for the models, finding text boxes, turning scores into characters | `recognition/OcrMath.kt` |
 | The file of text read in photos | `recognition/TextIndex.kt` |
 | Looking at photos in the background (text, faces and descriptions), and scheduling it | `recognition/RecognitionWorker.kt` |
+| Reading only what's new in the files of text, faces and descriptions | `recognition/IndexTail.kt` |
+| Keeping the app going while a video is made or saved, and its notification | `ui/create/MakingService.kt` |
+| Today's date, changing at midnight while the app is open | `ui/components/Today.kt` |
 | The notification shown while photos are being looked at | `recognition/ScanNotification.kt` |
 | Asking once to show that notification | `ui/components/AskForNotifications.kt` |
 | Dates from file names, keeping dates on files Gallery writes, and changing a photo's date | `data/FileDates.kt` |

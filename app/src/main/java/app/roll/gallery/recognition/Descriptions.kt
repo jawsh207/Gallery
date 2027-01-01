@@ -88,6 +88,9 @@ class DescriptionIndex(context: Context) {
         return entries
     }
 
+    /** Follows the file as more fingerprints are added to it, without reading it all again. */
+    fun tail(): IndexTail = IndexTail(file)
+
     /** Adds lines for photos ([lines]: id, change time, fingerprint). */
     fun append(lines: List<Triple<Long, Long, ByteArray?>>) {
         if (lines.isEmpty()) return

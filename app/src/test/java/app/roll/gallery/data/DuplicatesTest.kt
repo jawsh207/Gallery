@@ -26,10 +26,21 @@ class DuplicatesTest {
         val a = testMedia(1, at(2026, 1, 1)).copy(sizeBytes = 500)
         val b = testMedia(2, at(2024, 5, 5)).copy(sizeBytes = 500)
         val c = testMedia(3, at(2025, 3, 3)).copy(sizeBytes = 500)
-        val groups = findDuplicates(listOf(a, c, b), mapOf(1L to 0L, 2L to 1L, 3L to -1L))
+        val groups = findDuplicates(listOf(a, c, b), mapOf(1L to 0L, 2L to 1L, 3L to -1L)) { "same" }
         assertEquals(1, groups.size)
         assertEquals(DuplicateKind.Exact, groups[0].kind)
         assertEquals(setOf(1L, 2L), groups[0].items.map { it.id }.toSet())
+    }
+
+    @Test
+    fun sameSizeAndLooksButOtherContentsArentCopies() {
+        // Two RAW shots days apart: one size for every file, and much the same scene.
+        val a = testMedia(1, at(2026, 1, 1)).copy(sizeBytes = 500)
+        val b = testMedia(2, at(2026, 1, 9)).copy(sizeBytes = 500)
+        val hashes = mapOf(1L to 0L, 2L to 0L)
+        assertEquals(emptyList<DuplicateGroup>(), findDuplicates(listOf(b, a), hashes) { it.id.toString() })
+        // Files that can't be read aren't taken for copies either.
+        assertEquals(emptyList<DuplicateGroup>(), findDuplicates(listOf(b, a), hashes) { null })
     }
 
     @Test
@@ -39,7 +50,7 @@ class DuplicatesTest {
         val b = testMedia(2, base + 30_000).copy(sizeBytes = 200)
         val c = testMedia(3, base + 60 * 60_000).copy(sizeBytes = 300) // an hour later
         val hashes = mapOf(1L to 0L, 2L to 0b111L, 3L to 0L)
-        val groups = findDuplicates(listOf(c, b, a), hashes)
+        val groups = findDuplicates(listOf(c, b, a), hashes) { error("sizes differ, so nothing needs reading") }
         assertEquals(1, groups.size)
         assertEquals(DuplicateKind.Similar, groups[0].kind)
         assertEquals(listOf(2L, 1L), groups[0].items.map { it.id })
@@ -59,6 +70,6 @@ class DuplicatesTest {
         val a = testMedia(1, isVideo = true).copy(sizeBytes = 1)
         val b = testMedia(2, isVideo = true).copy(sizeBytes = 1)
         val c = testMedia(3).copy(sizeBytes = 1)
-        assertEquals(emptyList<DuplicateGroup>(), findDuplicates(listOf(a, b, c), mapOf(1L to 0L, 2L to 0L)))
+        assertEquals(emptyList<DuplicateGroup>(), findDuplicates(listOf(a, b, c), mapOf(1L to 0L, 2L to 0L)) { "same" })
     }
 }

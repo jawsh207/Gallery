@@ -1,5 +1,19 @@
 package app.roll.gallery.ui
 
+import app.roll.gallery.ui.create.MakingService
+import app.roll.gallery.data.EditBackups
+import app.roll.gallery.data.fileChecksum
+import app.roll.gallery.recognition.parseDescriptionLine
+import app.roll.gallery.recognition.parseFaceLine
+import app.roll.gallery.recognition.parseIndexLine
+import app.roll.gallery.widgets.PhotoWidget
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.onEach
 import android.app.Application
 import android.net.Uri
 import android.content.IntentSender
@@ -368,34 +382,64 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     fun mergePeople(from: Person, into: Person): String =
         editPeople { edits, faces -> app.roll.gallery.recognition.mergePeople(edits, faces, from, into) }
 
+    // Asks for the indexes to be read again; several at once become one.
+    private val refreshAsked = Channel<Unit>(Channel.CONFLATED)
+    private val textTail = textIndex.tail()
+    private val faceTail = faceIndex.tail()
+    private val descriptionTail = descriptionIndex.tail()
+
     /** Re-reads what the background work has found (text, faces and names). */
     fun refreshRecognition() {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                val text = textIndex.load()
-                _textAsRead.value = text.mapValues { (_, entry) -> entry.text }.filterValues { it.isNotBlank() }
-                _photoText.value = text.mapValues { (_, entry) -> entry.text.lowercase() }
-                val faces = faceIndex.load()
-                _faces.value = faces
-                // Names saved before tagging existed become tags once their faces can be found.
-                val old = peopleNames.load()
-                // The file is read once; after that the corrections in memory are the newest.
-                val first = !editsLoaded
-                val current = if (first) editSaving.withLock { peopleEditsStore.load() } else _edits.value
-                editsLoaded = true
-                val (edits, left) = migrateNames(current, faces, old)
-                if (left.size != old.size) {
-                    editSaving.withLock { peopleEditsStore.save(edits) }
-                    peopleNames.save(left)
+        refreshAsked.trySend(Unit)
+    }
+
+    /** Takes in what has been added to the indexes since last time. Only run by one coroutine, as the tails need. */
+    private suspend fun readIndexes() {
+        val loadedEdits = if (editsLoaded) null else withContext(Dispatchers.IO) { peopleEditsStore.load() }
+        val old = withContext(Dispatchers.IO) {
+            var text = _textAsRead.value.toMutableMap()
+            var lower = _photoText.value.toMutableMap()
+            val textChanged = textTail.follow(onRestart = { text = HashMap(); lower = HashMap() }) { line ->
+                parseIndexLine(line)?.let { entry ->
+                    lower[entry.id] = entry.text.lowercase()
+                    if (entry.text.isNotBlank()) text[entry.id] = entry.text else text.remove(entry.id)
                 }
-                if (first || edits != current) _edits.value = edits
-                _described.value = descriptionIndex.load().mapValues { it.value.second }
             }
-            lastDescription = null
+            if (textChanged) {
+                _textAsRead.value = text
+                _photoText.value = lower
+            }
+            var faces = _faces.value.toMutableMap()
+            if (faceTail.follow(onRestart = { faces = HashMap() }) { line -> parseFaceLine(line)?.let { faces[it.id] = it } }) {
+                _faces.value = faces
+            }
+            var described = _described.value.toMutableMap()
+            val describedChanged = descriptionTail.follow(onRestart = { described = HashMap() }) { line ->
+                parseDescriptionLine(line)?.let { (id, _, packed) -> described[id] = packed }
+            }
+            if (describedChanged) _described.value = described
+            peopleNames.load()
         }
+        // On the main thread, like every other change to the corrections, so none is lost. The
+        // file is read once; after that the corrections in memory are the newest.
+        if (loadedEdits != null && !editsLoaded) {
+            _edits.value = loadedEdits
+            editsLoaded = true
+        }
+        // Names saved before tagging existed become tags once their faces can be found.
+        val (edits, left) = migrateNames(_edits.value, _faces.value, old)
+        if (left.size != old.size) {
+            _edits.value = edits
+            withContext(Dispatchers.IO) {
+                editSaving.withLock { peopleEditsStore.save(_edits.value) }
+                peopleNames.save(left)
+            }
+        }
+        lastDescription = null
     }
 
     init {
+        viewModelScope.launch { for (ask in refreshAsked) readIndexes() }
         // Keep the background work in step with the settings. The first time (the app
         // opening) a run already under way is left alone; after a change it starts over.
         viewModelScope.launch {
@@ -408,8 +452,10 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
                 refreshRecognition()
             }
         }
-        // Re-read the indexes whenever the background work saves a batch or finishes, so
-        // counts, people and search stay current without leaving the screen.
+        // Re-read the indexes as the background work saves batches and finishes, so counts,
+        // people and search stay current without leaving the screen. Batches come every few
+        // seconds and working out people again takes a while, so it's done now and then; the
+        // newest state is always the last one seen.
         viewModelScope.launch {
             val work = WorkManager.getInstance(app)
             RecognitionWorker.WORK_NAMES
@@ -417,9 +463,14 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
                 .merge()
                 .map { infos -> infos.joinToString { "${it.id}:${it.state}:${it.progress}" } }
                 .distinctUntilChanged()
-                .debounce(500)
-                .collect { refreshRecognition() }
+                .conflate()
+                .collect {
+                    refreshRecognition()
+                    delay(REFRESH_EVERY_MS)
+                }
         }
+        // A save over an original that was cut short last time.
+        viewModelScope.launch(Dispatchers.IO) { runCatching { EditBackups(app).recover() } }
     }
 
     private val _messages = MutableSharedFlow<Message>(extraBufferCapacity = 4)
@@ -436,11 +487,47 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { contentChanges(app, MediaStore.AUTHORITY_URI) }
         // A camera burst or a big delete sends many change notices; reload once they settle.
         .debounce(300)
-        .map { source.load() }
+        .map { loadLibrary() }
         .flowOn(Dispatchers.IO)
         .combine(lockedItems) { library, locked -> library.copy(locked = locked) }
         .combine(settings.albumPrefs) { library, prefs -> library.copy(albumPrefs = prefs) }
+        // Made here, off the main thread, so the screens find them ready.
+        .onEach { library ->
+            library.albums
+            library.memories(LocalDate.now(), ZoneId.systemDefault())
+            refreshWidgets(library)
+        }
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The library, asking again after a moment for as long as the media store doesn't answer. */
+    private suspend fun loadLibrary(): Library {
+        var wait = 500L
+        while (true) {
+            try {
+                return source.load()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                delay(wait)
+                wait = (wait * 2).coerceAtMost(10_000)
+            }
+        }
+    }
+
+    // What Photos last showed, by id, to notice when something has gone from it.
+    private var lastShown: Set<Long> = emptySet()
+
+    /**
+     * Redraws the widgets when something has left Photos (trashed, deleted, locked, or its folder
+     * turned off). They otherwise change every three hours, and would go on showing it until then.
+     */
+    private fun refreshWidgets(library: Library) {
+        val shown = library.timeline.mapTo(HashSet(library.timeline.size * 2)) { it.id }
+        val gone = lastShown.any { it !in shown }
+        lastShown = shown
+        if (gone) PhotoWidget.refreshAll(getApplication())
+    }
 
     private val _unlocked = MutableStateFlow(false)
 
@@ -483,18 +570,28 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Step two: if the user let Android delete the originals ([deleted]), the copies stay
-     * locked; if not, they're removed again, so nothing ends up in two places.
+     * Step two: if the user let Android delete the [originals] ([deleted]), the [copies] stay
+     * locked; if not, they're removed again, so nothing ends up in two places. Many items are
+     * asked about in several goes, and some may have been agreed to before one was refused, so a
+     * copy is only removed while its original is still there: otherwise it's the last one.
      */
-    fun finishLocking(copies: List<Media>, deleted: Boolean) {
+    fun finishLocking(originals: List<Media>, copies: List<Media>, deleted: Boolean) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { if (!deleted) copies.forEach(lockedFolder::delete) }
+            val kept = withContext(Dispatchers.IO) {
+                if (deleted) {
+                    copies
+                } else {
+                    val (gone, there) = originals.zip(copies).partition { (original, _) -> source.isGone(original) }
+                    there.forEach { (_, copy) -> lockedFolder.delete(copy) }
+                    gone.map { it.second }
+                }
+            }
             refreshLocked()
-            if (deleted) {
+            if (kept.isNotEmpty()) {
                 _messages.emit(
                     Message(
-                        getApplication<Application>().resources.getQuantityString(R.plurals.locked_count, copies.size, copies.size),
-                        Undo.Unlock(copies),
+                        getApplication<Application>().resources.getQuantityString(R.plurals.locked_count, kept.size, kept.size),
+                        Undo.Unlock(kept),
                     ),
                 )
             }
@@ -529,17 +626,25 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         accessChanged.value++
     }
 
+    /**
+     * The requests to change [items] with [request], one for each [REQUEST_SIZE] of them: Android
+     * refuses lists that are too long. Each is only made when it's its turn to be shown, because
+     * making the next one cancels the one before.
+     */
+    private fun inTurns(items: List<Media>, request: (List<Media>) -> IntentSender): List<() -> IntentSender> =
+        items.chunked(REQUEST_SIZE).map { some -> { request(some) } }
+
     /** See [MediaStoreSource.favoriteRequest]. */
-    fun favoriteRequest(items: List<Media>, favorite: Boolean): IntentSender = source.favoriteRequest(items, favorite)
+    fun favoriteRequest(items: List<Media>, favorite: Boolean): List<() -> IntentSender> = inTurns(items) { source.favoriteRequest(it, favorite) }
 
     /** See [MediaStoreSource.trashRequest]. */
-    fun trashRequest(items: List<Media>, trash: Boolean): IntentSender = source.trashRequest(items, trash)
+    fun trashRequest(items: List<Media>, trash: Boolean): List<() -> IntentSender> = inTurns(items) { source.trashRequest(it, trash) }
 
     /** See [MediaStoreSource.deleteRequest]. */
-    fun deleteRequest(items: List<Media>): IntentSender = source.deleteRequest(items)
+    fun deleteRequest(items: List<Media>): List<() -> IntentSender> = inTurns(items, source::deleteRequest)
 
     /** A request for write access to [items], needed before moving files Gallery didn't make. */
-    fun writeRequest(items: List<Media>): IntentSender = source.writeRequest(items)
+    fun writeRequest(items: List<Media>): List<() -> IntentSender> = inTurns(items, source::writeRequest)
 
     /** Copies [items] into the folder [path] in the background, then says how it went. */
     fun copy(items: List<Media>, path: String) = runAndReport(items, R.plurals.copied, R.plurals.copy_failed) { writer.copy(items, path) }
@@ -556,7 +661,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     /** Changes when [media] was taken to [millis] (after a write request), then says how it went. */
     fun setTakenAt(media: Media, millis: Long) {
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) { getApplication<Application>().contentResolver.setTakenAt(media, millis) }
+            val ok = withContext(Dispatchers.IO) { getApplication<Application>().setTakenAt(media, millis) }
             tell(if (ok) R.string.date_changed else R.string.date_change_failed)
         }
     }
@@ -579,7 +684,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
             is Undo.MoveBack -> viewModelScope.launch {
                 withContext(Dispatchers.IO) {
                     // The items were moved, so their current entries are found by id.
-                    val now = source.load().items.associateBy { it.id }
+                    val now = loadLibrary().items.associateBy { it.id }
                     undo.items.mapNotNull { now[it.id] }.groupBy { undo.paths[it.id] }.forEach { (path, group) ->
                         if (path != null) writer.move(group, path)
                     }
@@ -643,7 +748,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
                 if (hash != null) hashes[photo.id] = hash
                 if (index % 25 == 0) _duplicates.value = DuplicateScan(index, photos.size, null)
             }
-            _duplicates.value = DuplicateScan(photos.size, photos.size, findDuplicates(photos, hashes))
+            _duplicates.value = DuplicateScan(photos.size, photos.size, findDuplicates(photos, hashes) { fileChecksum(resolver, it) { ensureActive() } })
         }
     }
 
@@ -654,13 +759,17 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { renderer.decode(media, 2048) }.getOrNull()
     }
 
+    /** Whether an edit of [media] can be saved over it without losing anything (see [EditRenderer.canReplace]). */
+    suspend fun canReplace(media: Media): Boolean = withContext(Dispatchers.IO) { renderer.canReplace(media) }
+
     /**
      * Saves [edits] of [media] in the background, over the original or as a copy, says how it
-     * went, and calls [onSaved] with whether it worked.
+     * went, and calls [onSaved] with where it was saved, or null if it failed.
      */
-    fun saveEdits(media: Media, edits: Edits, asCopy: Boolean, onSaved: (Boolean) -> Unit) {
+    fun saveEdits(media: Media, edits: Edits, asCopy: Boolean, onSaved: (Uri?) -> Unit) {
         viewModelScope.launch {
-            val saved = withContext(Dispatchers.Default) { renderer.save(media, edits, asCopy) } != null
+            val uri = withContext(Dispatchers.Default) { renderer.save(media, edits, asCopy) }
+            val saved = uri != null
             // Loads the library again once Android has looked the saved file over, in case its
             // change notice is slow, so the edit shows at once.
             if (saved) {
@@ -671,7 +780,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
             }
             val app = getApplication<Application>()
             _messages.emit(Message(app.getString(if (!saved) R.string.edit_save_failed else if (asCopy) R.string.edit_saved_copy else R.string.edit_saved)))
-            onSaved(saved)
+            onSaved(uri)
         }
     }
 
@@ -686,6 +795,29 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     /** How far making a video is (0 to 1), or null when nothing is being made. */
     val making: StateFlow<Float?> = _making
     private var makingJob: Job? = null
+
+    /**
+     * Runs [make] with progress in [making] and a foreground job keeping the app going
+     * ([MakingService]), since Android soon freezes an app that has left the screen.
+     */
+    private fun startMaking(make: suspend () -> Unit) {
+        makingJob?.cancel()
+        makingJob = viewModelScope.launch {
+            _making.value = 0f
+            MakingService.start(getApplication())
+            try {
+                make()
+            } finally {
+                // Cancelled by the next one starting, it mustn't stop that one's.
+                if (makingJob == null || makingJob == coroutineContext[Job]) MakingService.stop(getApplication())
+            }
+        }
+    }
+
+    private fun showMaking(progress: Float) {
+        _making.value = progress
+        MakingService.update(getApplication(), progress)
+    }
 
     /**
      * Draws and saves a collage of [photos] in [cells] (see [CreationWriter.drawCollage]), then
@@ -719,11 +851,9 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
      * [prefix], reporting progress in [making]; [onDone] gets whether it was saved.
      */
     fun makeMovie(shots: List<Shot>, shape: VideoShape, fill: Boolean, music: Uri?, prefix: String, onDone: (Boolean) -> Unit) {
-        makingJob?.cancel()
-        makingJob = viewModelScope.launch {
-            _making.value = 0f
+        startMaking {
             val app = getApplication<Application>()
-            val file = makeVideo(app, shots, shape, fill, music) { _making.value = it }
+            val file = makeVideo(app, shots, shape, fill, music, ::showMaking)
             val saved = file?.let { withContext(Dispatchers.IO) { creations.saveVideo(it, prefix).also { _ -> it.delete() } } } != null
             _making.value = null
             tell(if (saved) R.string.made_video else R.string.made_failed)
@@ -736,10 +866,8 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
      * [making]; [onDone] gets whether it was saved.
      */
     fun saveVideoEdits(media: Media, edits: VideoEdits, onDone: (Boolean) -> Unit) {
-        makingJob?.cancel()
-        makingJob = viewModelScope.launch {
-            _making.value = 0f
-            val file = exportVideo(getApplication(), media, edits) { _making.value = it }
+        startMaking {
+            val file = exportVideo(getApplication(), media, edits, ::showMaking)
             val saved = file?.let { withContext(Dispatchers.IO) { creations.saveEditedVideo(it, media).also { _ -> it.delete() } } } != null
             _making.value = null
             tell(if (saved) R.string.edit_saved_copy else R.string.made_failed)
@@ -779,3 +907,9 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
 
 /** Where the duplicate finder is up to: [done] of [total] photos, and the [groups] once finished. */
 data class DuplicateScan(val done: Int, val total: Int, val groups: List<DuplicateGroup>?)
+
+/** How often what the background work finds is taken in while it's running, in milliseconds. */
+private const val REFRESH_EVERY_MS = 15_000L
+
+/** How many items one change request holds. Well under what Android takes, and few people select more. */
+private const val REQUEST_SIZE = 1000

@@ -36,10 +36,9 @@ class MediaWriter(private val context: Context) {
             }
             val target = resolver.insert(collection, values) ?: error("insert refused")
             try {
-                resolver.openInputStream(item.uri).use { input ->
-                    resolver.openOutputStream(target).use { output ->
-                        requireNotNull(input).copyTo(requireNotNull(output))
-                    }
+                // Read whole, so a copy keeps where the photo was taken.
+                context.openOriginal(item).use { input ->
+                    resolver.openOutputStream(target).use { output -> input.copyTo(requireNotNull(output)) }
                 }
                 resolver.publish(target, item.takenAt)
             } catch (e: Exception) {

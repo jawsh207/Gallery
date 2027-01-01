@@ -1,5 +1,6 @@
 package app.roll.gallery.data
 
+import android.content.Context
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.net.Uri
@@ -75,12 +76,14 @@ fun exifDateTime(millis: Long, zone: ZoneId): Pair<String, String> {
  * Changes when [media] was taken to [millis]: written into the photo's own date fields where
  * its format allows (JPEG, PNG and WebP), so it moves with the file, and into the media store
  * for every kind. Needs write access to the file (a write request, or Media management).
- * Returns true if the media store took the new date.
+ * Writing the date rewrites the whole photo, so it's only done when Android gives Gallery all of
+ * it: otherwise the location would be lost. Returns true if the new date was taken.
  */
-fun ContentResolver.setTakenAt(media: Media, millis: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean {
+fun Context.setTakenAt(media: Media, millis: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean {
     if (!media.isVideo && media.mimeType in setOf("image/jpeg", "image/png", "image/webp")) {
+        val whole = wholeUri(media) ?: return false
         runCatching {
-            openFileDescriptor(media.uri, "rw")?.use { fd ->
+            contentResolver.openFileDescriptor(whole, "rw")?.use { fd ->
                 val exif = androidx.exifinterface.media.ExifInterface(fd.fileDescriptor)
                 val (date, offset) = exifDateTime(millis, zone)
                 for (tag in listOf(
@@ -94,6 +97,6 @@ fun ContentResolver.setTakenAt(media: Media, millis: Long, zone: ZoneId = ZoneId
         }
     }
     return runCatching {
-        update(media.uri, ContentValues().apply { put(MediaColumns.DATE_TAKEN, millis) }, null, null) == 1
+        contentResolver.update(media.uri, ContentValues().apply { put(MediaColumns.DATE_TAKEN, millis) }, null, null) == 1
     }.getOrDefault(false)
 }

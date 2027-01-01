@@ -91,7 +91,7 @@ class FrameSetupActivity : ComponentActivity() {
     @Composable
     private fun FrameSetup(current: FrameSource, onChoose: (FrameSource) -> Unit, onCancel: () -> Unit) {
         val albums by produceState(emptyList<Album>()) {
-            value = withContext(Dispatchers.IO) { PhotoWidget.loadLibrary(this@FrameSetupActivity)?.albums.orEmpty() }
+            value = withContext(Dispatchers.IO) { runCatching { PhotoWidget.loadLibrary(this@FrameSetupActivity) }.getOrNull()?.albums.orEmpty() }
         }
         Scaffold(
             topBar = { TopAppBar(title = { Text(stringResource(R.string.widget_frame_setup)) }, navigationIcon = { BackButton(onCancel) }) },

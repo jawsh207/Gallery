@@ -1,5 +1,9 @@
 package app.roll.gallery.ui
 
+import android.Manifest
+import android.widget.Toast
+import app.roll.gallery.data.canReadLocation
+import app.roll.gallery.ui.components.rememberToday
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -78,8 +82,6 @@ import app.roll.gallery.data.GridZoom
 import app.roll.gallery.data.Library
 import app.roll.gallery.data.Media
 import app.roll.gallery.data.MediaSet
-import app.roll.gallery.data.allMemories
-import java.time.LocalDate
 import java.time.ZoneId
 import app.roll.gallery.ui.access.AccessScreen
 import app.roll.gallery.ui.access.PHOTO_PERMISSIONS
@@ -127,24 +129,37 @@ enum class Tab(@param:StringRes val label: Int, val icon: ImageVector, val selec
  * to edit (a screenshot's Edit, or a share) straight to the editor; otherwise it asks
  * for photo access, then shows either the picker (when another app asked to choose photos) or
  * the screen on top of the back stack. [finish] ends a request from another app, handing back
- * what was chosen (null when cancelled).
+ * what was chosen (null when cancelled); [finishEdited] ends one to edit, with where the edit was
+ * saved and whether that's a new file.
  * Access is checked again each time the app comes back, since it can be changed in Android's
  * settings while the app is away.
  */
 @Composable
-fun GalleryApp(intent: Intent?, finish: (List<Uri>?) -> Unit, viewModel: GalleryViewModel = viewModel()) {
+fun GalleryApp(
+    intent: Intent?,
+    finish: (List<Uri>?) -> Unit,
+    finishEdited: (Uri, Boolean) -> Unit,
+    viewModel: GalleryViewModel = viewModel(),
+) {
     val context = LocalContext.current
     val request = remember(intent) { parseRequest(context, intent) }
     // Another app's file needs no photo access: that app lends access to just this file.
     if (request is ExternalRequest.View) {
         val media = remember(request) { externalMedia(context, request.uri, request.mimeType) }
+        ToastMessages(viewModel)
         ExternalViewer(media, viewModel, onClose = { finish(null) })
         return
     }
     // Likewise a photo handed over to edit ("Edit" on a screenshot, or a share).
     if (request is ExternalRequest.Edit) {
         val media = remember(request) { externalMedia(context, request.uri, request.mimeType) }
-        EditorScreen(viewModel, media, onClose = { finish(null) }, canWriteHandedOver = request.canWrite)
+        ToastMessages(viewModel)
+        EditorScreen(
+            viewModel, media,
+            onClose = { finish(null) },
+            canWriteHandedOver = request.canWrite,
+            onSaved = { uri -> finishEdited(uri, uri != request.uri) },
+        )
         return
     }
     var access by remember { mutableStateOf(context.photoAccess()) }
@@ -169,6 +184,16 @@ fun GalleryApp(intent: Intent?, finish: (List<Uri>?) -> Unit, viewModel: Gallery
     if (access == PhotoAccess.None) {
         AccessScreen(onAllow = { launcher.launch(PHOTO_PERMISSIONS) })
         return
+    }
+    // Given photos before Gallery asked for their location: asked once more, which
+    // goes with photo access rather than being a new kind of it. With only some photos shared it waits
+    // for the next time they're chosen, or Android would open that choice now.
+    var askedLocation by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(access) {
+        if (access == PhotoAccess.Full && !asked && !askedLocation && !context.canReadLocation()) {
+            askedLocation = true
+            launcher.launch(arrayOf(Manifest.permission.ACCESS_MEDIA_LOCATION))
+        }
     }
 
     val library by viewModel.library.collectAsStateWithLifecycle()
@@ -303,6 +328,18 @@ fun GalleryApp(intent: Intent?, finish: (List<Uri>?) -> Unit, viewModel: Gallery
 }
 
 /**
+ * Messages from background work for the screens another app opened, as Android's own short
+ * messages: those screens often close as soon as the work is done, and these stay up after.
+ */
+@Composable
+private fun ToastMessages(viewModel: GalleryViewModel) {
+    val context = LocalContext.current.applicationContext
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { Toast.makeText(context, it.text, Toast.LENGTH_SHORT).show() }
+    }
+}
+
+/**
  * The bottom tabs (Photos, Videos, Collections, Create) under the search bar with its Settings
  * button, as in Contacts. Long-pressing a photo or video selects it; while selecting, the search
  * bar becomes a count of the selection and the bottom tabs give way to its actions. Back from
@@ -344,8 +381,9 @@ private fun Home(
     val people by viewModel.people.collectAsStateWithLifecycle()
     val collectionOrder by viewModel.collectionOrder.collectAsStateWithLifecycle()
     val things by viewModel.things.collectAsStateWithLifecycle()
-    val memories = remember(library.items, showMemories) {
-        if (showMemories) allMemories(library.timeline, LocalDate.now(), ZoneId.systemDefault()) else emptyList()
+    val today = rememberToday()
+    val memories = remember(library, showMemories, today) {
+        if (showMemories) library.memories(today, ZoneId.systemDefault()) else emptyList()
     }
 
     Scaffold(

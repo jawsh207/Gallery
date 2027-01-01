@@ -1,5 +1,9 @@
 package app.roll.gallery.ui.search
 
+import androidx.compose.runtime.produceState
+import app.roll.gallery.data.DayFinder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import app.roll.gallery.ui.theme.searchBar
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -65,7 +69,6 @@ import app.roll.gallery.data.GridZoom
 import app.roll.gallery.data.Library
 import app.roll.gallery.data.Media
 import app.roll.gallery.data.buildAlbums
-import app.roll.gallery.data.day
 import app.roll.gallery.data.searchMedia
 import app.roll.gallery.data.isDescriptionQuery
 import app.roll.gallery.ui.GalleryViewModel
@@ -105,9 +108,12 @@ fun SearchScreen(viewModel: GalleryViewModel, library: Library, onBack: () -> Un
         viewModel.searchDescriptions(query, isDescriptionQuery(query, words, locale))
     }
     val extra = if (descriptionMatches.first == query.trim()) descriptionMatches.second else emptySet()
-    val results = remember(library, query, words, locale, photoText, extra) {
-        searchMedia(library.items, query, words, locale, zone, extra) { photoText[it] }
+    // Off the main thread, so typing stays smooth in a big library; the last results stay up
+    // until the new ones are ready. Null before the first.
+    val found by produceState<List<Media>?>(null, library, query, words, locale, photoText, extra) {
+        value = withContext(Dispatchers.Default) { searchMedia(library.items, query, words, locale, zone, extra) { photoText[it] } }
     }
+    val results = found.orEmpty()
     var zoom by rememberSaveable { mutableStateOf(GridZoom.Days) }
     var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
     val selected = results.filter { it.id in selectedIds }
@@ -151,6 +157,7 @@ fun SearchScreen(viewModel: GalleryViewModel, library: Library, onBack: () -> Un
                 },
                 modifier = Modifier.padding(padding).imePadding(),
             )
+            found == null -> Unit
             results.isEmpty() -> EmptyState(
                 Icons.Rounded.SearchOff,
                 stringResource(R.string.search_no_results_title),
@@ -220,7 +227,7 @@ private fun SearchField(
 /** Shortcuts shown before anything is typed; each one fills in the search. */
 @Composable
 private fun Suggestions(library: Library, zone: ZoneId, onPick: (String) -> Unit, modifier: Modifier) {
-    val years = remember(library.items) { library.items.map { it.day(zone).year }.distinct().sortedDescending() }
+    val years = remember(library.items) { DayFinder(zone).let { days -> library.items.map { days.dayOf(it).year } }.distinct().sortedDescending() }
     val albums = remember(library.items) { buildAlbums(library.items).sortedByDescending { it.count }.take(8) }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
         SuggestionGroup(stringResource(R.string.search_kinds)) {

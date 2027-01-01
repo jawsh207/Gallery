@@ -1,0 +1,60 @@
+package app.roll.gallery.recognition
+
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
+
+/**
+ * Follows one of the index files ([TextIndex], [FaceIndex], [DescriptionIndex]) as the background
+ * work adds to it, reading only the lines added since last time. The files grow to tens of
+ * megabytes and get a new batch every few seconds during a scan, so reading them from the start
+ * each time would cost more than the scan. Not for sharing between threads.
+ */
+class IndexTail(private val file: File) {
+    private var read = 0L
+    private var identity: Any? = null
+
+    /**
+     * Gives each new whole line to [onLine]. When the file was deleted or replaced (tidied up)
+     * since last time, [onRestart] runs first and it's read from the start. Returns whether
+     * anything had changed.
+     */
+    fun follow(onRestart: () -> Unit, onLine: (String) -> Unit): Boolean {
+        val now = runCatching { Files.readAttributes(file.toPath(), BasicFileAttributes::class.java) }.getOrNull()
+        val key = now?.fileKey()
+        val size = now?.size() ?: 0
+        var changed = false
+        // Tidying up writes a new file in the old one's place, which has a different key.
+        if (key != identity || size < read) {
+            changed = read > 0
+            identity = key
+            read = 0
+            onRestart()
+        }
+        if (now == null || size == read) return changed
+        FileInputStream(file).use { input ->
+            input.channel.position(read)
+            val buffer = ByteArray(1 shl 16)
+            val line = ByteArrayOutputStream()
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                var start = 0
+                for (i in 0 until n) {
+                    if (buffer[i] != '\n'.code.toByte()) continue
+                    line.write(buffer, start, i - start)
+                    // A last line still being written has no end yet; it's left for next time.
+                    read += line.size() + 1
+                    onLine(line.toString(Charsets.UTF_8.name()))
+                    line.reset()
+                    start = i + 1
+                    changed = true
+                }
+                line.write(buffer, start, n - start)
+            }
+        }
+        return changed
+    }
+}

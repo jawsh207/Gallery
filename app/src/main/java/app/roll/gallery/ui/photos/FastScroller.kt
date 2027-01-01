@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.photos
 
+import app.roll.gallery.data.GroupBy
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -49,12 +50,13 @@ import kotlinx.coroutines.launch
 /**
  * The handle on the grid's right edge for jumping through a big library. It slides in while
  * the grid scrolls and hides a moment after; dragging it jumps straight to that point and
- * shows the month there. Short grids don't get one.
+ * shows the month there, by the same date as the headers ([groupBy]). Short grids don't get one.
  */
 @Composable
 fun FastScroller(
     state: LazyGridState,
     entries: List<GridEntry>,
+    groupBy: GroupBy,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -112,7 +114,7 @@ fun FastScroller(
                         modifier = Modifier.padding(end = 8.dp),
                     ) {
                         Text(
-                            formatSkeleton(entry.month(zone), "MMMMyyyy", locale),
+                            formatSkeleton(entry.month(zone, groupBy), "MMMMyyyy", locale),
                             style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                         )

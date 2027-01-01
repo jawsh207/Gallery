@@ -50,7 +50,8 @@ abstract class PhotoWidget : AppWidgetProvider() {
         val pending = goAsync()
         scope.launch {
             try {
-                val library = loadLibrary(context)
+                // No answer from the media store: leave the widgets as they are until next time.
+                val library = runCatching { loadLibrary(context) }.getOrElse { return@launch }
                 for (id in ids) {
                     val views = runCatching { views(context, library, id, widgetSize(context, manager, id)) }
                         .getOrElse { messageViews(context, context.getString(R.string.widget_failed)) }
@@ -71,6 +72,12 @@ abstract class PhotoWidget : AppWidgetProvider() {
 
     companion object {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        /** Redraws every Gallery widget, for when photos one might be showing have gone. */
+        fun refreshAll(context: Context) {
+            refresh(context, MemoriesWidget::class.java)
+            refresh(context, PhotoFrameWidget::class.java)
+        }
 
         /**
          * Asks every widget of [provider] (or just [ids]) to redraw now, through the same update

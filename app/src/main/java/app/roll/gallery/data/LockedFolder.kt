@@ -19,7 +19,7 @@ import org.json.JSONObject
  * The folder is left out of Android's backups and moves to a new phone with nothing: removing
  * Gallery deletes it. Screens check the screen lock before showing it.
  */
-class LockedFolder(context: Context) {
+class LockedFolder(private val context: Context) {
     private val resolver: ContentResolver = context.contentResolver
     private val dir = File(context.filesDir, LOCKED_DIR)
 
@@ -32,7 +32,8 @@ class LockedFolder(context: Context) {
 
     /**
      * Copies [media] into the folder and returns it as it now is there, or null if the copy
-     * failed. The original isn't touched; the caller deletes it once the copy is safe.
+     * failed. The copy is whole, location included, if Android allows it (see [openOriginal]), and
+     * safely on the storage before this returns, since the original is deleted next. The original isn't touched; the caller deletes it once the copy is safe.
      */
     fun add(media: Media): Media? {
         dir.mkdirs()
@@ -41,9 +42,8 @@ class LockedFolder(context: Context) {
         val file = File(dir, "$id.$extension")
         val note = File(dir, "$id.json")
         return runCatching {
-            resolver.openInputStream(media.uri).use { input ->
-                file.outputStream().use { output -> requireNotNull(input).copyTo(output) }
-            }
+            context.openOriginal(media).use { input -> file.writeSynced { input.copyTo(it) } }
+            check(file.length() > 0) { "nothing was copied" }
             val json = JSONObject().apply {
                 put("file", file.name)
                 put("name", media.fileName)
@@ -56,7 +56,7 @@ class LockedFolder(context: Context) {
                 put("path", media.path)
                 put("album", media.albumName)
             }
-            note.writeText(json.toString())
+            note.writeSynced { it.write(json.toString().toByteArray()) }
             read(note)
         }.onFailure {
             // Leave nothing half-copied behind.

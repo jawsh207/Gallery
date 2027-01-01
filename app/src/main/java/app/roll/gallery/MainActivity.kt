@@ -1,5 +1,6 @@
 package app.roll.gallery
 
+import android.content.res.Configuration
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
@@ -25,9 +26,27 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) thread { publishShortcuts(applicationContext) }
         setContent {
             GalleryTheme {
-                GalleryApp(intent, finish = ::finishWith)
+                GalleryApp(intent, finish = ::finishWith, finishEdited = ::finishEdited)
             }
         }
+    }
+
+    /** Light or dark mode changed while open: Android's bars need to follow, like the screens do by themselves. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        enableEdgeToEdge()
+    }
+
+    /**
+     * Ends a request to edit, saying it was done and where the edit is ([uri]). A [new] file is
+     * Gallery's own, so read access to it goes along; the original is the other app's already,
+     * and Android doesn't let Gallery pass that on.
+     */
+    private fun finishEdited(uri: Uri, new: Boolean) {
+        val result = Intent().setData(uri)
+        if (new) result.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        setResult(RESULT_OK, result)
+        finish()
     }
 
     /**

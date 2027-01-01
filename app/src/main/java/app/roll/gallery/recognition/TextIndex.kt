@@ -36,6 +36,9 @@ class TextIndex(context: Context) {
         return entries
     }
 
+    /** Follows the file as more text is added to it, without reading it all again. */
+    fun tail(): IndexTail = IndexTail(file)
+
     /** Adds [entries] to the end of the file. */
     fun append(entries: List<IndexEntry>) {
         if (entries.isEmpty()) return

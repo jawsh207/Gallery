@@ -1,5 +1,8 @@
 package app.roll.gallery.ui.editor
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.media3.common.Player
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -99,6 +102,8 @@ fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> 
         }
     }
     DisposableEffect(player) { onDispose { player.release() } }
+    // Stops, sound included, when the app leaves the screen.
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { playing = false }
     LaunchedEffect(playing) { player.playWhenReady = playing }
     LaunchedEffect(edits.speed) { player.setPlaybackSpeed(edits.speed) }
     LaunchedEffect(edits.muted) { player.volume = if (edits.muted) 0f else 1f }
@@ -107,7 +112,8 @@ fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> 
         if (player.currentPosition !in edits.startMs..end) player.seekTo(edits.startMs)
         while (true) {
             position = player.currentPosition
-            if (position >= end) player.seekTo(edits.startMs)
+            // The video can end a little before the length the media store gives.
+            if (position >= end || player.playbackState == Player.STATE_ENDED) player.seekTo(edits.startMs)
             delay(50)
         }
     }
@@ -122,7 +128,10 @@ fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> 
                 IconButton(onClick = leave) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel), tint = Color.White) }
                 Spacer(Modifier.weight(1f))
                 Button(
-                    onClick = { viewModel.saveVideoEdits(media, edits) { if (it) onClose() } },
+                    onClick = {
+                        playing = false
+                        viewModel.saveVideoEdits(media, edits) { if (it) onClose() }
+                    },
                     enabled = !edits.isUnchanged && making == null,
                     modifier = Modifier.padding(end = 8.dp),
                 ) { Text(stringResource(R.string.save_copy)) }
@@ -162,7 +171,7 @@ fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> 
                     )
                 }
                 Text(
-                    "${formatDuration(position - edits.startMs)} / ${formatDuration(editedLengthMs(duration, edits))}",
+                    "${formatDuration(((position - edits.startMs) / edits.speed).toLong())} / ${formatDuration(editedLengthMs(duration, edits))}",
                     color = Color.White,
                     style = MaterialTheme.typography.labelLarge,
                 )

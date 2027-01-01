@@ -1,5 +1,8 @@
 package app.roll.gallery.data
 
+import android.graphics.BitmapFactory
+import java.io.File
+import java.io.InputStream
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -38,20 +41,28 @@ class EditRenderer(private val context: Context) {
 
     /**
      * Every edit applied to [bitmap]: highlights, shadows and sharpening, turn and flip, crop,
-     * colour, then the vignette and markup on top.
+     * colour, then the vignette and markup on top. With [consume], [bitmap] and each step's
+     * result are freed as soon as the next is made: at full size each can be 200 MB.
      */
-    fun apply(bitmap: Bitmap, edits: Edits): Bitmap {
-        val toned = applyTones(bitmap, edits.adjustments)
-        val turned = straightenBitmap(turnBitmap(toned, edits.quarterTurns, edits.flipped), edits.straighten)
+    fun apply(bitmap: Bitmap, edits: Edits, consume: Boolean = false): Bitmap {
+        fun step(from: Bitmap, work: (Bitmap) -> Bitmap): Bitmap = work(from).also { if (consume && it !== from) from.recycle() }
+        val toned = step(bitmap) { applyTones(it, edits.adjustments) }
+        val upright = step(toned) { turnBitmap(it, edits.quarterTurns, edits.flipped) }
+        val turned = step(upright) { straightenBitmap(it, edits.straighten) }
         val c = edits.crop
         val x = (c.left * turned.width).roundToInt().coerceIn(0, turned.width - 1)
         val y = (c.top * turned.height).roundToInt().coerceIn(0, turned.height - 1)
         val w = ((c.right - c.left) * turned.width).roundToInt().coerceIn(1, turned.width - x)
         val h = ((c.bottom - c.top) * turned.height).roundToInt().coerceIn(1, turned.height - y)
-        val cropped = if (c.isFull) turned else Bitmap.createBitmap(turned, x, y, w, h)
+        val cropped = step(turned) { if (c.isFull) it else Bitmap.createBitmap(it, x, y, w, h) }
         val matrix = colorMatrix(edits)
         val overlays = edits.adjustments.vignette > 0f || edits.markup.isNotEmpty()
         if (matrix.contentEquals(IDENTITY_MATRIX) && !overlays) return cropped
+        return step(cropped) { finish(it, edits, matrix) }
+    }
+
+    /** [cropped] recoloured by [matrix], with the vignette and markup drawn on top. */
+    private fun finish(cropped: Bitmap, edits: Edits, matrix: FloatArray): Bitmap {
         val out = Bitmap.createBitmap(cropped.width, cropped.height, Bitmap.Config.ARGB_8888)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
             if (!matrix.contentEquals(IDENTITY_MATRIX)) colorFilter = ColorMatrixColorFilter(matrix)
@@ -64,59 +75,104 @@ class EditRenderer(private val context: Context) {
     }
 
     /**
+     * Whether saving over [media] would keep everything in it that an edit should keep. Besides
+     * the formats [canOverwrite] accepts, this rules out photos that would lose something for
+     * good: a motion photo's video, the detail of one bigger than [MAX_SAVE_SIDE], and the
+     * location of one Android won't let Gallery read whole. Those are saved as a copy instead.
+     */
+    fun canReplace(media: Media): Boolean {
+        if (!canOverwrite(media.mimeType) || context.wholeUri(media) == null) return false
+        val size = runCatching { resolver.openInputStream(media.uri)?.use { boundsOf(it) } }.getOrNull() ?: return false
+        return max(size.first, size.second) in 1..MAX_SAVE_SIDE && readMotionVideo(resolver, media) == null
+    }
+
+    /**
      * Saves [edits] of [media] at full size (up to [MAX_SAVE_SIDE] pixels). Over the original
-     * when [asCopy] is false (the caller must already have write access, and the photo must be
-     * a type [canOverwrite] accepts); otherwise as a new "-edited" file in the same album, or in
-     * Pictures/Edited when Android won't put photos in that album's folder. The camera details
-     * and dates are carried over. Returns where it was saved, or null if it failed.
+     * when [asCopy] is false (the caller must already have write access, and [canReplace] must
+     * allow it); otherwise as a new "-edited" file in the same album, or in Pictures/Edited when
+     * Android won't put photos in that album's folder. The result is written to a file of
+     * Gallery's own and checked before the photo library is touched, and the original is backed up
+     * while it's replaced (see [EditBackups]). The camera details, location and dates are carried
+     * over. Returns where it was saved, or null if it failed.
      */
     fun save(media: Media, edits: Edits, asCopy: Boolean): Uri? = runCatching {
-        val result = apply(decode(media, MAX_SAVE_SIDE), edits)
         val format = outputFormat(media.mimeType)
-        val sourceExif = runCatching { resolver.openInputStream(media.uri)?.use { ExifInterface(it) } }.getOrNull()
-        val target = if (asCopy) {
-            val folder = if (canHold(media.path, isVideo = false)) media.path else EDITED_FOLDER
-            val values = ContentValues().apply {
-                put(MediaColumns.DISPLAY_NAME, editedName(media.fileName, format.extension))
-                put(MediaColumns.MIME_TYPE, format.mimeType)
-                put(MediaColumns.RELATIVE_PATH, folder)
-                put(MediaColumns.DATE_TAKEN, media.takenAt)
-                put(MediaColumns.IS_PENDING, 1)
-            }
-            resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
-                ?: error("insert refused")
-        } else {
-            media.uri
-        }
+        val work = File(context.cacheDir, "saving").apply { mkdirs() }
+        val plain = File(work, "${System.nanoTime()}.${format.extension}")
+        val tagged = File(work, "tagged-${plain.name}")
         try {
-            // "wt" truncates, so a smaller result doesn't leave the old file's tail behind.
-            resolver.openOutputStream(target, "wt").use { out ->
-                check(result.compress(format.compress, 95, requireNotNull(out)))
+            val result = apply(decode(media, MAX_SAVE_SIDE), edits, consume = true)
+            val size = result.width to result.height
+            plain.writeSynced { out -> check(result.compress(format.compress, 95, out)) }
+            result.recycle()
+            checkReadable(plain, size)
+            val withDetails = runCatching {
+                plain.copyTo(tagged, overwrite = true)
+                copyExif(context.openOriginal(media).use { ExifInterface(it) }, tagged)
+                checkReadable(tagged, size)
             }
-            if (format.mimeType == "image/jpeg" && sourceExif != null) copyExif(sourceExif, target)
-            if (asCopy) {
-                resolver.update(target, ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null, null)
-            } else if (media.path.isNotEmpty()) {
-                // Has Android look the file over now, so its change time and size update at
-                // once and the new version shows straight away.
-                val file = java.io.File(android.os.Environment.getExternalStorageDirectory(), media.path + media.fileName)
-                android.media.MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), null, null)
-            }
-        } catch (e: Exception) {
-            if (asCopy) resolver.delete(target, null, null)
-            throw e
+            // A copy without its details is better than none, but the only copy must keep them.
+            if (!asCopy) withDetails.getOrThrow()
+            val finished = if (withDetails.isSuccess) tagged else plain
+            if (asCopy) saveCopy(media, finished, format) else replace(media, finished)
+        } finally {
+            plain.delete()
+            tagged.delete()
         }
-        target
     }.getOrNull()
 
-    /** Copies the dates and camera details to the saved JPEG; the pixels are now upright, so orientation is reset. */
-    private fun copyExif(source: ExifInterface, target: Uri) {
-        resolver.openFileDescriptor(target, "rw")?.use { fd ->
-            val exif = ExifInterface(fd.fileDescriptor)
-            for (tag in KEPT_TAGS) source.getAttribute(tag)?.let { exif.setAttribute(tag, it) }
-            exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
-            exif.saveAttributes()
+    private fun saveCopy(media: Media, finished: File, format: Output): Uri {
+        val folder = if (canHold(media.path, isVideo = false)) media.path else EDITED_FOLDER
+        val values = ContentValues().apply {
+            put(MediaColumns.DISPLAY_NAME, editedName(media.fileName, format.extension))
+            put(MediaColumns.MIME_TYPE, format.mimeType)
+            put(MediaColumns.RELATIVE_PATH, folder)
+            put(MediaColumns.DATE_TAKEN, media.takenAt)
+            put(MediaColumns.IS_PENDING, 1)
         }
+        val target = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
+            ?: error("insert refused")
+        try {
+            requireNotNull(resolver.openOutputStream(target, "w")).use { out -> finished.inputStream().use { it.copyTo(out) } }
+            // Sets the date again too, or a photo with none inside it would jump to today.
+            resolver.publish(target, media.takenAt)
+        } catch (e: Exception) {
+            resolver.delete(target, null, null)
+            throw e
+        }
+        return target
+    }
+
+    private fun replace(media: Media, finished: File): Uri {
+        EditBackups(context).replace(media, finished)
+        if (media.path.isNotEmpty()) {
+            // Has Android look the file over now, so its change time and size update at
+            // once and the new version shows straight away.
+            val file = File(android.os.Environment.getExternalStorageDirectory(), media.path + media.fileName)
+            android.media.MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), null, null)
+        }
+        return media.uri
+    }
+
+    /** Copies the dates, camera details and location to the saved [file]; the pixels are now upright, so orientation is reset. */
+    private fun copyExif(source: ExifInterface, file: File) {
+        val kept = KEPT_TAGS.mapNotNull { tag -> source.getAttribute(tag)?.let { tag to it } }
+        if (kept.isEmpty()) return
+        val exif = ExifInterface(file)
+        for ((tag, value) in kept) exif.setAttribute(tag, value)
+        exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+        exif.saveAttributes()
+    }
+
+    /** Throws unless [file] reads back as a picture of [size], before anything is replaced with it. */
+    private fun checkReadable(file: File, size: Pair<Int, Int>) =
+        check(file.inputStream().use { boundsOf(it) } == size) { "the saved file doesn't read back" }
+
+    /** The width and height of the picture in [input], read without decoding it. */
+    private fun boundsOf(input: InputStream): Pair<Int, Int> {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeStream(input, null, options)
+        return options.outWidth to options.outHeight
     }
 
     /** How a saved photo is written. */
@@ -135,8 +191,18 @@ class EditRenderer(private val context: Context) {
         val KEPT_TAGS = listOf(
             ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED,
             ExifInterface.TAG_OFFSET_TIME, ExifInterface.TAG_OFFSET_TIME_ORIGINAL, ExifInterface.TAG_OFFSET_TIME_DIGITIZED,
-            ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_F_NUMBER, ExifInterface.TAG_EXPOSURE_TIME,
-            ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, ExifInterface.TAG_FOCAL_LENGTH,
+            ExifInterface.TAG_SUBSEC_TIME, ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, ExifInterface.TAG_SUBSEC_TIME_DIGITIZED,
+            ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_LENS_MAKE,
+            ExifInterface.TAG_LENS_MODEL, ExifInterface.TAG_F_NUMBER, ExifInterface.TAG_EXPOSURE_TIME,
+            ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM,
+            ExifInterface.TAG_EXPOSURE_BIAS_VALUE, ExifInterface.TAG_EXPOSURE_PROGRAM, ExifInterface.TAG_METERING_MODE,
+            ExifInterface.TAG_FLASH, ExifInterface.TAG_WHITE_BALANCE, ExifInterface.TAG_IMAGE_DESCRIPTION,
+            ExifInterface.TAG_USER_COMMENT, ExifInterface.TAG_ARTIST, ExifInterface.TAG_COPYRIGHT,
+            ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LATITUDE_REF, ExifInterface.TAG_GPS_LONGITUDE,
+            ExifInterface.TAG_GPS_LONGITUDE_REF, ExifInterface.TAG_GPS_ALTITUDE, ExifInterface.TAG_GPS_ALTITUDE_REF,
+            ExifInterface.TAG_GPS_TIMESTAMP, ExifInterface.TAG_GPS_DATESTAMP, ExifInterface.TAG_GPS_PROCESSING_METHOD,
+            ExifInterface.TAG_GPS_IMG_DIRECTION, ExifInterface.TAG_GPS_IMG_DIRECTION_REF, ExifInterface.TAG_GPS_SPEED,
+            ExifInterface.TAG_GPS_SPEED_REF,
         )
     }
 }

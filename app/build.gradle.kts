@@ -112,6 +112,8 @@ dependencies {
     implementation(libs.androidx.media3.datasource)
     // Loading and caching thumbnails and full-size photos.
     implementation(libs.coil.compose)
+    // Moving GIFs and WebPs.
+    implementation(libs.coil.gif)
 
     // Background reading of text in photos; schedules work for when the phone is charging.
     implementation(libs.androidx.work.runtime)

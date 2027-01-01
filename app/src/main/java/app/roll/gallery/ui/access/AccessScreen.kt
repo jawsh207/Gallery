@@ -31,11 +31,15 @@ enum class PhotoAccess {
     Full,
 }
 
-/** The permissions the app asks for together; Android shows them as one dialog. */
+/**
+ * The permissions the app asks for together; Android shows them as one dialog. Media location is
+ * only so that copies, edits and locked photos keep where they were taken (see `data/Originals.kt`).
+ */
 val PHOTO_PERMISSIONS = arrayOf(
     Manifest.permission.READ_MEDIA_IMAGES,
     Manifest.permission.READ_MEDIA_VIDEO,
     Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+    Manifest.permission.ACCESS_MEDIA_LOCATION,
 )
 
 /** What the app may see right now. Asked fresh each time, as the user can change it in Settings. */

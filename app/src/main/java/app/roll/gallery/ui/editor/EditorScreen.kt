@@ -1,5 +1,8 @@
 package app.roll.gallery.ui.editor
 
+import android.net.Uri
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import app.roll.gallery.data.applyTones
 import app.roll.gallery.data.autoEnhance
 import app.roll.gallery.data.measure
@@ -90,7 +93,6 @@ import app.roll.gallery.data.CropRect
 import app.roll.gallery.data.Edits
 import app.roll.gallery.data.Filter
 import app.roll.gallery.data.Media
-import app.roll.gallery.data.canOverwrite
 import app.roll.gallery.data.MAX_STRAIGHTEN
 import androidx.compose.material.icons.outlined.Straighten
 import app.roll.gallery.data.colorMatrix
@@ -151,11 +153,13 @@ private fun colorFilterOf(matrix: FloatArray): ColorFilter = ColorFilter.colorMa
  * brightness, contrast, saturation, warmth, highlights, shadows, vignette and sharpening;
  * filters and moods; and Markup (pen, highlighter and text), previewed live on a screen-sized copy. Hold the photo to see the
  * original. Opened from Create → Moods ([moods]) it starts on the looks, scrolled to the moods.
- * Save writes over the original (after Android's write confirmation) when its format allows,
+ * Save writes over the original (after Android's write confirmation) when nothing in it would be
+ * lost by that (see [GalleryViewModel.canReplace]),
  * or Save as copy keeps the original and adds an "-edited" file beside it. Nothing is changed
  * until then; leaving with unsaved edits asks first. A photo another app handed over (a
  * screenshot's Edit, or a share) is saved over only if that app allowed it
- * ([canWriteHandedOver]); otherwise as a copy, in Pictures/Edited.
+ * ([canWriteHandedOver]); otherwise as a copy, in Pictures/Edited. [onSaved] gets where the edit
+ * was saved, in place of [onClose].
  */
 @Composable
 fun EditorScreen(
@@ -164,6 +168,7 @@ fun EditorScreen(
     onClose: () -> Unit,
     moods: Boolean = false,
     canWriteHandedOver: Boolean = false,
+    onSaved: (Uri) -> Unit = { onClose() },
 ) {
     val preview by produceState<Bitmap?>(null, media.id) { value = viewModel.editPreview(media) }
     var edits by remember(media.id) { mutableStateOf(Edits()) }
@@ -188,8 +193,31 @@ fun EditorScreen(
         val job = coroutineContext.job
         toned = withContext(Dispatchers.Default) { applyTones(original, a) { job.isActive } }
     }
-    val turned: ImageBitmap? = remember(toned, edits.quarterTurns, edits.flipped) {
-        toned?.let { turnBitmap(it, edits.quarterTurns, edits.flipped).asImageBitmap() }
+    // Turning makes a new picture too. The one shown is kept with what it was made from, so a
+    // turn that [turnTo] has already drawn isn't drawn again.
+    var turned by remember(media.id) { mutableStateOf<ImageBitmap?>(null) }
+    var turnedFrom by remember(media.id) { mutableStateOf<Turned?>(null) }
+    LaunchedEffect(toned, edits.quarterTurns, edits.flipped) {
+        val from = Turned(toned ?: return@LaunchedEffect, edits.quarterTurns, edits.flipped)
+        if (from == turnedFrom) return@LaunchedEffect
+        turned = from.draw()
+        turnedFrom = from
+    }
+    val scope = rememberCoroutineScope()
+    var turning by remember { mutableStateOf(false) }
+    // Draws the photo turned as [change] leaves it, and only then makes the change, so the new
+    // crop never shows over the picture from before.
+    fun turnTo(change: (Edits, ImageBitmap) -> Edits, quarterTurns: Int, flipped: Boolean) {
+        if (turning) return
+        val from = Turned(toned ?: return, quarterTurns, flipped)
+        turning = true
+        scope.launch {
+            val image = from.draw()
+            turned = image
+            turnedFrom = from
+            edits = change(edits, image).copy(quarterTurns = quarterTurns, flipped = flipped)
+            turning = false
+        }
     }
     val filter = remember(edits.filter, edits.adjustments) { colorFilterOf(colorMatrix(edits)) }
     val tiny: ImageBitmap? = remember(source) {
@@ -207,16 +235,17 @@ fun EditorScreen(
 
     val finishSave: (Boolean) -> Unit = { asCopy ->
         saving = true
-        viewModel.saveEdits(media, edits, asCopy) { ok ->
+        viewModel.saveEdits(media, edits, asCopy) { uri ->
             saving = false
-            if (ok) onClose()
+            if (uri != null) onSaved(uri)
         }
     }
     val writeAccess = rememberRequestLauncher { agreed -> if (agreed) finishSave(false) }
     // A photo another app handed over can be saved over only if that app allowed it; it isn't
     // in the media store's own list, so there's no write request to ask with.
     val handedOver = media.externalUri != null
-    val overwrite = canOverwrite(media.mimeType) && (!handedOver || canWriteHandedOver)
+    val replaceable by produceState(false, media.id) { value = viewModel.canReplace(media) }
+    val overwrite = replaceable && (!handedOver || canWriteHandedOver)
     val leave: () -> Unit = { if (edits.isUnchanged) onClose() else confirmLeave = true }
     BackHandler(onBack = leave)
 
@@ -306,22 +335,20 @@ fun EditorScreen(
                         straighten = edits.straighten,
                         onStraighten = { edits = edits.copy(straighten = it) },
                         onTurn = {
-                            val next = edits.copy(quarterTurns = (edits.quarterTurns + 1) % 4)
                             // The photo's sides swap, so the crop starts again from the chosen shape.
-                            val image = source?.let { turnBitmap(it, next.quarterTurns, next.flipped).asImageBitmap() }
-                            edits = next.copy(crop = cropFor(next.aspect, image))
+                            turnTo({ now, image -> now.copy(crop = cropFor(now.aspect, image)) }, (edits.quarterTurns + 1) % 4, edits.flipped)
                         },
                         onFlip = {
-                            val c = edits.crop
-                            // Mirroring also mirrors the tilt.
-                            edits = edits.copy(
-                                flipped = !edits.flipped,
-                                straighten = -edits.straighten,
-                                crop = CropRect(1f - c.right, c.top, 1f - c.left, c.bottom),
-                            )
+                            turnTo({ now, _ ->
+                                val c = now.crop
+                                // Mirroring also mirrors the tilt.
+                                now.copy(straighten = -now.straighten, crop = CropRect(1f - c.right, c.top, 1f - c.left, c.bottom))
+                            }, edits.quarterTurns, !edits.flipped)
                         },
                         onAspect = { aspect -> edits = edits.copy(aspect = aspect, crop = cropFor(aspect, turned)) },
-                        onReset = { edits = edits.copy(quarterTurns = 0, flipped = false, straighten = 0f, crop = CropRect(), aspect = CropAspect.Free) },
+                        onReset = {
+                            turnTo({ now, _ -> now.copy(straighten = 0f, crop = CropRect(), aspect = CropAspect.Free) }, 0, false)
+                        },
                     )
                     EditTab.Adjust -> AdjustTools(
                         selected = adjustment,
@@ -330,10 +357,15 @@ fun EditorScreen(
                         onChange = { edits = edits.copy(adjustments = it) },
                         onEnhance = {
                             source?.let { photo ->
-                                val (histogram, saturation) = measure(photo)
-                                val auto = autoEnhance(histogram, saturation)
-                                // Enhance sets the tone and colour; vignette and sharpening are left as they were.
-                                edits = edits.copy(adjustments = auto.copy(vignette = a.vignette, sharpen = a.sharpen, warmth = a.warmth))
+                                scope.launch {
+                                    val auto = withContext(Dispatchers.Default) {
+                                        val (histogram, saturation) = measure(photo)
+                                        autoEnhance(histogram, saturation)
+                                    }
+                                    // Enhance sets the tone and colour; vignette and sharpening are left as they were.
+                                    val now = edits.adjustments
+                                    edits = edits.copy(adjustments = auto.copy(vignette = now.vignette, sharpen = now.sharpen, warmth = now.warmth))
+                                }
                             }
                         },
                     )
@@ -387,6 +419,12 @@ fun EditorScreen(
             )
         }
     }
+}
+
+/** A preview [bitmap] and how it's to be turned and mirrored. */
+private data class Turned(val bitmap: Bitmap, val quarterTurns: Int, val flipped: Boolean) {
+    /** The turned picture, drawn off the main thread. */
+    suspend fun draw(): ImageBitmap = withContext(Dispatchers.Default) { turnBitmap(bitmap, quarterTurns, flipped).asImageBitmap() }
 }
 
 /** The straighten slider, turn, mirror, the crop shapes, and reset. */

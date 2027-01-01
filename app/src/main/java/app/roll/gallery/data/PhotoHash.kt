@@ -1,5 +1,6 @@
 package app.roll.gallery.data
 
+import java.security.MessageDigest
 import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -23,3 +24,22 @@ fun hashPhoto(resolver: ContentResolver, media: Media): Long? = runCatching {
         },
     )
 }.getOrNull()
+
+/**
+ * A checksum (SHA-256) of [media]'s whole file, which only exact copies share; null if it can't be
+ * read. [onBlock] runs between pieces, so reading a big file can be stopped by throwing from it.
+ */
+fun fileChecksum(resolver: ContentResolver, media: Media, onBlock: () -> Unit = {}): String? {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val input = runCatching { resolver.openInputStream(media.uri) }.getOrNull() ?: return null
+    return input.use {
+        val buffer = ByteArray(1 shl 16)
+        while (true) {
+            onBlock()
+            val n = runCatching { it.read(buffer) }.getOrNull() ?: return null
+            if (n < 0) break
+            digest.update(buffer, 0, n)
+        }
+        digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+    }
+}

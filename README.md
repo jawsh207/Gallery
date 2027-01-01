@@ -37,7 +37,8 @@ store, so other apps see the same favorites and trash.
 - **Editor:** crop (free or a fixed shape), straighten, rotate, flip, one-tap Enhance,
   brightness, contrast, saturation, warmth, highlights, shadows, vignette, sharpen, filters and
   moods, and Markup (pen, highlighter and text), with a live preview; hold the photo to compare. Save over the original
-  or as a copy beside it.
+  or as a copy beside it. Motion photos, and ones bigger than 8192 pixels, are saved as a copy, since
+  saving over them would lose something.
 - **Edit from other apps:** "Edit" on a screenshot opens Gallery's editor, and photos can be
   shared to "Edit in Gallery".
 - **Video editor:** trim, turn, cut to a shape, change the speed, remove the sound, and save
@@ -98,13 +99,18 @@ store, so other apps see the same favorites and trash.
 | --- | --- |
 | Photos and videos (`READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`) | To show them. |
 | Selected photos (`READ_MEDIA_VISUAL_USER_SELECTED`) | So Android can offer "Select photos" instead of all. Gallery then shows only those, with a card offering to allow all. |
+| Photo locations (`ACCESS_MEDIA_LOCATION`) | Goes with photo access. Without it Android blanks out where a photo was taken whenever Gallery reads the file, so copies, edits and locked photos would lose it. Gallery doesn't show or use it. |
 | Set wallpaper (`SET_WALLPAPER`) | For "Set as wallpaper". Granted without asking. |
 | Biometrics (`USE_BIOMETRIC`) | Lets the Locked folder show Android's unlock prompt (fingerprint, face, or your PIN, pattern or password). Granted without asking; Gallery never sees your fingerprint or face. |
-| Foreground service (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PROCESSING`) | Lets looking at photos for search keep going past Android's 10-minute limit for background work, with a notification showing progress. Granted without asking. |
+| Foreground service (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PROCESSING`) | Lets looking at photos for search keep going past Android's 10-minute limit for background work, with a notification showing progress, and lets a video finish saving after you leave the app. Granted without asking. |
 | Notifications (`POST_NOTIFICATIONS`) | Asked once: shows the progress of getting photos ready for search. Saying no only hides the notification. |
 | Media management (`MANAGE_MEDIA`) | Optional, turned on by you in Android's Settings → Apps → Special app access → Media management. With it, favoriting, trashing, deleting and moving go through without Android asking you to confirm each time. |
 
-Gallery doesn't ask for location access, so it doesn't read where photos were taken.
+Gallery never asks where you are. The locations inside photos are only kept in them, never shown
+or used.
+
+Android's backup, and moving to a new phone, take only Gallery's settings. The text, faces and
+names found in your photos stay on the phone, as does the Locked folder.
 
 ## Building
 

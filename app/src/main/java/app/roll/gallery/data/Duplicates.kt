@@ -41,19 +41,27 @@ fun hashDistance(a: Long, b: Long): Int = java.lang.Long.bitCount(a xor b)
 
 /**
  * Groups photos ([items], newest first) that look the same, using each one's [hashes] (by id;
- * photos without one are skipped). Copies of one file (the same size in bytes and almost the
- * same hash) are [DuplicateKind.Exact], wherever and whenever they are. Otherwise, photos taken
+ * photos without one are skipped). Copies of one file (the same size in bytes, almost the
+ * same hash, and the same contents going by [checksum], which is null for a file that can't be
+ * read) are [DuplicateKind.Exact], wherever and whenever they are. Otherwise, photos taken
  * within [SIMILAR_WINDOW_MILLIS] of each other with close hashes are [DuplicateKind.Similar].
- * Each photo is in at most one group, exact ones first.
+ * Each photo is in at most one group, exact ones first. [checksum]
+ * reads the whole file, so it's only asked about photos that already match on size and hash.
  */
-fun findDuplicates(items: List<Media>, hashes: Map<Long, Long>): List<DuplicateGroup> {
+fun findDuplicates(items: List<Media>, hashes: Map<Long, Long>, checksum: (Media) -> String?): List<DuplicateGroup> {
     val photos = items.filter { !it.isVideo && it.id in hashes }
     val used = HashSet<Long>()
     val groups = ArrayList<DuplicateGroup>()
 
     for ((_, sameSize) in photos.groupBy { it.sizeBytes }) {
         if (sameSize.size < 2) continue
-        for (cluster in cluster(sameSize) { a, b -> hashDistance(hashes.getValue(a.id), hashes.getValue(b.id)) <= EXACT_DISTANCE }) {
+        // The same size isn't enough: some cameras' RAW files are all one size, burst or not.
+        val sums = HashMap<Long, String?>()
+        fun sum(media: Media) = sums.getOrPut(media.id) { checksum(media) }
+        val copies = cluster(sameSize) { a, b ->
+            hashDistance(hashes.getValue(a.id), hashes.getValue(b.id)) <= EXACT_DISTANCE && sum(a) != null && sum(a) == sum(b)
+        }
+        for (cluster in copies) {
             groups += DuplicateGroup(DuplicateKind.Exact, cluster, suggestKeep(cluster))
             cluster.mapTo(used) { it.id }
         }

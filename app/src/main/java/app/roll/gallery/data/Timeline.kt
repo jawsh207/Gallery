@@ -44,6 +44,32 @@ data class Section(val key: String, val label: SectionLabel, val items: List<Med
 /** The day [media] was taken, in [zone]. */
 fun Media.day(zone: ZoneId): LocalDate = Instant.ofEpochMilli(takenAt).atZone(zone).toLocalDate()
 
+/**
+ * Works out which day moments fall on in [zone], quickly for a long list in date order: turning
+ * a moment into a date is slow with tens of thousands of photos, so the last day found is
+ * remembered and anything else on it is only compared with its start and end. Not for sharing
+ * between threads.
+ */
+class DayFinder(private val zone: ZoneId) {
+    private var day: LocalDate = LocalDate.EPOCH
+    private var start = 0L
+    private var end = 0L
+
+    /** The day [millis] (since 1970) falls on. */
+    fun dayOf(millis: Long): LocalDate {
+        if (millis < start || millis >= end) {
+            day = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+            start = day.atStartOfDay(zone).toInstant().toEpochMilli()
+            end = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        }
+        return day
+    }
+
+    /** The day [media] is grouped under by [by]. */
+    fun dayOf(media: Media, by: GroupBy = GroupBy.Taken): LocalDate =
+        dayOf(if (by == GroupBy.Taken) media.takenAt else media.addedAt * 1000)
+}
+
 /** Which date the grid groups by: when each was taken (usually), or when it arrived on the phone. */
 enum class GroupBy { Taken, Added }
 
@@ -68,8 +94,16 @@ fun buildSections(
     var currentKey: String? = null
     var current = ArrayList<Media>()
     var currentLabel: SectionLabel? = null
+    var currentDay: LocalDate? = null
+    val days = DayFinder(zone)
     for (item in items) {
-        val day = item.day(zone, by)
+        val day = days.dayOf(item, by)
+        // The same day is always the same group, and the finder returns the same date for it.
+        if (day === currentDay) {
+            current += item
+            continue
+        }
+        currentDay = day
         val key = if (byMonth) "m${YearMonth.from(day)}" else "d$day"
         if (key != currentKey) {
             if (currentKey != null) sections += Section(currentKey, currentLabel!!, current)

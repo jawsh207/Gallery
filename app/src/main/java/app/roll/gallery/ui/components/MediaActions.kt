@@ -19,17 +19,36 @@ import app.roll.gallery.data.Media
 import app.roll.gallery.data.commonMimeType
 
 /**
- * Something that shows Android's confirmation for a change request (favorite, trash, delete)
- * and calls [onDone] with whether the user agreed. The library refreshes by itself afterwards,
- * because the media store announces the change.
+ * Something that shows Android's confirmation for a change (favorite, trash, delete) and calls
+ * [onDone] with whether the user agreed. A change to very many items comes as several requests
+ * (see [GalleryViewModel.favoriteRequest]), shown one after another; refusing one skips the rest
+ * and counts as not agreeing. The library refreshes by itself afterwards, because the media store
+ * announces the change.
  */
 @Composable
-fun rememberRequestLauncher(onDone: (Boolean) -> Unit = {}): (IntentSender) -> Unit {
+fun rememberRequestLauncher(onDone: (Boolean) -> Unit = {}): (List<() -> IntentSender>) -> Unit {
     val done by rememberUpdatedState(onDone)
+    val waiting = remember { ArrayDeque<() -> IntentSender>() }
+    // The launcher's own callback shows the next request, so it's reached through this.
+    val next = remember { arrayOf({}) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-        done(it.resultCode == Activity.RESULT_OK)
+        when {
+            it.resultCode != Activity.RESULT_OK -> {
+                waiting.clear()
+                done(false)
+            }
+            waiting.isEmpty() -> done(true)
+            else -> next[0]()
+        }
     }
-    return remember(launcher) { { sender -> launcher.launch(IntentSenderRequest.Builder(sender).build()) } }
+    return remember(launcher) {
+        next[0] = { launcher.launch(IntentSenderRequest.Builder(waiting.removeFirst()()).build()) }
+        ({ requests ->
+            waiting.clear()
+            waiting.addAll(requests)
+            if (waiting.isNotEmpty()) next[0]()
+        })
+    }
 }
 
 /**

@@ -96,8 +96,8 @@ private fun termMatcher(
     }
 }
 
-/** True for items saved in a screenshots folder. */
-fun isScreenshot(media: Media): Boolean = media.path.lowercase().trimEnd('/').endsWith("screenshots")
+/** True for screenshots and screen recordings: items in one of their folders (see [isScreenshotFolder]). */
+fun isScreenshot(media: Media): Boolean = isScreenshotFolder(media.path)
 
 /** Every month's full and short name in [locale], lower-cased, to the month. */
 fun monthNames(locale: Locale): Map<String, Month> = buildMap {

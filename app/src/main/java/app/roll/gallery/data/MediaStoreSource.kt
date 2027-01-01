@@ -1,5 +1,6 @@
 package app.roll.gallery.data
 
+import java.io.IOException
 import android.content.ContentResolver
 import android.content.IntentSender
 import android.os.Bundle
@@ -18,6 +19,8 @@ class MediaStoreSource(private val resolver: ContentResolver) {
     /**
      * Every photo and video, trashed ones included, newest first. One query for both, so the
      * library and the trash always agree. Files still being written (pending) are left out.
+     * Throws [IOException] if the media store doesn't answer, which mustn't be taken for a phone
+     * with no photos.
      */
     fun load(): Library {
         val args = Bundle().apply {
@@ -30,7 +33,8 @@ class MediaStoreSource(private val resolver: ContentResolver) {
         }
         val all = ArrayList<Media>()
         val zone = java.time.ZoneId.systemDefault()
-        resolver.query(FILES, PROJECTION, args, null)?.use { c ->
+        val cursor = resolver.query(FILES, PROJECTION, args, null) ?: throw IOException("the media store didn't answer")
+        cursor.use { c ->
             val id = c.getColumnIndexOrThrow(BaseColumns._ID)
             val type = c.getColumnIndexOrThrow(MEDIA_TYPE)
             val mime = c.getColumnIndexOrThrow(MediaColumns.MIME_TYPE)
@@ -87,6 +91,15 @@ class MediaStoreSource(private val resolver: ContentResolver) {
         val sorted = all.sortedWith(NEWEST_FIRST)
         return Library(items = sorted.filter { !it.isTrashed }, trash = sorted.filter { it.isTrashed })
     }
+
+    /**
+     * Whether [media]'s file is definitely gone from the media store; false when it's there or
+     * that can't be told.
+     */
+    fun isGone(media: Media): Boolean = runCatching {
+        val args = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE) }
+        resolver.query(media.uri, arrayOf(BaseColumns._ID), args, null)?.use { it.count == 0 } == true
+    }.getOrDefault(false)
 
     /** A request to favorite or unfavorite [items]. */
     fun favoriteRequest(items: List<Media>, favorite: Boolean): IntentSender =

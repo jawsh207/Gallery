@@ -19,17 +19,64 @@ fun applyTones(bitmap: Bitmap, a: Adjustments, isActive: () -> Boolean = { true 
     if (a.highlights == 0f && a.shadows == 0f && a.sharpen == 0f) return bitmap
     val w = bitmap.width
     val h = bitmap.height
-    val pixels = IntArray(w * h)
-    bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
-    if (a.highlights != 0f || a.shadows != 0f) {
-        for (i in pixels.indices) {
-            if (i % w == 0 && !isActive()) return bitmap
-            val p = pixels[i]
-            pixels[i] = (p and 0xFF000000.toInt()) or tone(p, a.highlights, a.shadows)
-        }
+    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val finished = toneRows(
+        w, h, a,
+        read = { y, rows, into -> bitmap.getPixels(into, 0, w, 0, y, w, rows) },
+        write = { y, rows, from, offset -> out.setPixels(from, offset, w, 0, y, w, rows) },
+        isActive = isActive,
+    )
+    if (!finished) {
+        out.recycle()
+        return bitmap
     }
-    if (a.sharpen > 0f) sharpen(pixels, w, h, a.sharpen * 1.5f)
-    return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+    return out
+}
+
+/** How many rows [toneRows] works on at once. */
+private const val STRIP_ROWS = 256
+
+/**
+ * Works through a [w] × [h] picture a strip of [strip] rows at a time for [applyTones], because
+ * every pixel of a big photo at once doesn't fit in the memory Android gives an app. [read] fills
+ * an array with some rows from a given one down; [write] takes finished rows, starting at an
+ * offset in an array. Each strip is read with a row to spare on either side, since sharpening
+ * looks at the neighbours. Returns false if [isActive] said to stop.
+ */
+internal fun toneRows(
+    w: Int,
+    h: Int,
+    a: Adjustments,
+    read: (y: Int, rows: Int, into: IntArray) -> Unit,
+    write: (y: Int, rows: Int, from: IntArray, offset: Int) -> Unit,
+    strip: Int = STRIP_ROWS,
+    isActive: () -> Boolean = { true },
+): Boolean {
+    val pixels = IntArray(w * minOf(h, strip + 2))
+    val sharp = if (a.sharpen > 0f) IntArray(pixels.size) else pixels
+    var y = 0
+    while (y < h) {
+        val rows = minOf(strip, h - y)
+        val top = maxOf(0, y - 1)
+        val held = minOf(h, y + rows + 1) - top
+        read(top, held, pixels)
+        if (a.highlights != 0f || a.shadows != 0f) {
+            for (i in 0 until held * w) {
+                if (i % w == 0 && !isActive()) return false
+                val p = pixels[i]
+                pixels[i] = (p and 0xFF000000.toInt()) or tone(p, a.highlights, a.shadows)
+            }
+        }
+        if (a.sharpen > 0f) {
+            for (row in y until y + rows) {
+                if (!isActive()) return false
+                sharpenRow(pixels, sharp, w, row - top, edge = row == 0 || row == h - 1, amount = a.sharpen * 1.5f)
+            }
+        }
+        write(y, rows, sharp, (y - top) * w)
+        y += rows
+    }
+    return true
 }
 
 /** One pixel's red, green and blue after [highlights] and [shadows] (see [applyTones]). */
@@ -52,22 +99,23 @@ internal fun tone(pixel: Int, highlights: Float, shadows: Float): Int {
 /** How far highlights and shadows can move a pixel towards white or black. */
 private const val TONE_STRENGTH = 0.6f
 
-/** Sharpens [pixels] ([w] × [h]) in place by [amount], leaving the outermost pixels as they are. */
-private fun sharpen(pixels: IntArray, w: Int, h: Int, amount: Float) {
-    val source = pixels.copyOf()
-    for (y in 1 until h - 1) {
-        for (x in 1 until w - 1) {
-            val i = y * w + x
-            val p = source[i]
-            var out = p and 0xFF000000.toInt()
-            for (shift in intArrayOf(16, 8, 0)) {
-                val c = (p shr shift) and 0xFF
-                val around = (((source[i - 1] shr shift) and 0xFF) + ((source[i + 1] shr shift) and 0xFF) +
-                    ((source[i - w] shr shift) and 0xFF) + ((source[i + w] shr shift) and 0xFF)) / 4f
-                out = out or ((c + amount * (c - around)).roundToInt().coerceIn(0, 255) shl shift)
-            }
-            pixels[i] = out
+/**
+ * Sharpens row [row] of [source] ([w] pixels wide) into [target] by [amount], leaving the
+ * picture's outermost pixels as they are ([edge] for its first and last rows).
+ */
+private fun sharpenRow(source: IntArray, target: IntArray, w: Int, row: Int, edge: Boolean, amount: Float) {
+    val start = row * w
+    source.copyInto(target, start, start, start + w)
+    if (edge) return
+    for (i in start + 1 until start + w - 1) {
+        val p = source[i]
+        fun channel(shift: Int): Int {
+            val c = (p shr shift) and 0xFF
+            val around = (((source[i - 1] shr shift) and 0xFF) + ((source[i + 1] shr shift) and 0xFF) +
+                ((source[i - w] shr shift) and 0xFF) + ((source[i + w] shr shift) and 0xFF)) / 4f
+            return (c + amount * (c - around)).roundToInt().coerceIn(0, 255) shl shift
         }
+        target[i] = (p and 0xFF000000.toInt()) or channel(16) or channel(8) or channel(0)
     }
 }
 

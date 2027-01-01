@@ -33,4 +33,26 @@ class TonesTest {
         assertTrue(good.contrast < 0.05f)
         assertEquals(0f, good.saturation, 0.001f)
     }
+
+    @Test
+    fun stripsComeOutTheSameAsTheWholePicture() {
+        val w = 7
+        val h = 11
+        val picture = IntArray(w * h) { grey((it * 37) % 256) or (0xFF shl 24) }
+        val a = Adjustments(highlights = -0.5f, shadows = 0.5f, sharpen = 0.8f)
+        fun run(strip: Int): List<Int> {
+            val out = IntArray(w * h)
+            val finished = toneRows(
+                w, h, a,
+                read = { y, rows, into -> picture.copyInto(into, 0, y * w, (y + rows) * w) },
+                write = { y, rows, from, offset -> from.copyInto(out, y * w, offset, offset + rows * w) },
+                strip = strip,
+            )
+            assertTrue(finished)
+            return out.toList()
+        }
+        val whole = run(h)
+        assertTrue(whole != picture.toList())
+        for (strip in listOf(1, 2, 3, 5, 10)) assertEquals(whole, run(strip))
+    }
 }

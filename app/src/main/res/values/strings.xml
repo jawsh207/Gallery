@@ -230,6 +230,9 @@
     <string name="locked_empty_body">Choose \u201cMove to Locked folder\u201d from a photo\'s menu or a selection.</string>
     <string name="locked_warning">Kept only on this phone: not backed up, and deleted if you uninstall Gallery. Move items out to keep them.</string>
     <string name="locked_delete_body">They\'ll be gone for good. Items in the Locked folder have no trash.</string>
+    <string name="locked_no_location_title">Lock without the location?</string>
+    <string name="locked_no_location_body">Gallery isn\'t allowed to read where photos were taken, so that would be lost from the locked copies for good. Allow \u201cPhotos and videos\u201d for Gallery in Android\'s settings to keep it.</string>
+    <string name="locked_no_location_go">Lock anyway</string>
     <plurals name="locked_delete_title">
         <item quantity="one">Delete <xliff:g id="count" example="3">%1$d</xliff:g> item?</item>
         <item quantity="other">Delete <xliff:g id="count" example="3">%1$d</xliff:g> items?</item>
@@ -314,6 +317,7 @@
     <string name="create_moods_summary">Give a photo a look, from airy to night lights</string>
     <string name="choose_at_least">Choose at least <xliff:g id="count" example="2">%1$d</xliff:g></string>
     <string name="choose_first_only">Only the first <xliff:g id="count" example="9">%1$d</xliff:g> are used</string>
+    <string name="making_channel">Making videos</string>
     <string name="making">Making your video…</string>
     <string name="made_collage">Collage saved to Pictures/Gallery</string>
     <string name="made_video">Video saved to Movies/Gallery</string>

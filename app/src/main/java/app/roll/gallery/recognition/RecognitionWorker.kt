@@ -1,5 +1,10 @@
 package app.roll.gallery.recognition
 
+import androidx.work.await
+import app.roll.gallery.data.AppSettings
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -43,20 +48,32 @@ import java.util.concurrent.TimeUnit
  * minutes. Android
  * runs it when its conditions are met (by default only while charging) and stops it when they
  * aren't.
- * Videos and the Locked folder are never looked at.
+ * Videos and the Locked folder are never looked at. Only one run works at a time: the regular
+ * one and the one started now can both be due at once, and would do the same photos twice.
  */
 class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = running.withLock { look() }
+
+    /** One run, with the others kept waiting. */
+    private suspend fun look(): Result {
         val context = applicationContext
         if (context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED) {
             return Result.success()
         }
-        val readText = inputData.getBoolean(KEY_TEXT, false)
-        val findFaces = inputData.getBoolean(KEY_FACES, false)
-        val describe = inputData.getBoolean(KEY_DESCRIBE, false)
+        // The settings as they are now, which may have changed since this run was scheduled.
+        val settings = AppSettings(context)
+        val readText = settings.readText.first()
+        val findFaces = settings.findPeople.first()
+        val describe = settings.describePhotos.first()
         if (!readText && !findFaces && !describe) return Result.success()
 
-        val photos = MediaStoreSource(context.contentResolver).load().items.filter { !it.isVideo }
+        // No answer isn't the same as no photos: carrying on would throw away everything found.
+        val library = try {
+            MediaStoreSource(context.contentResolver).load()
+        } catch (_: Exception) {
+            return Result.retry()
+        }
+        val photos = library.items.filter { !it.isVideo }
         val ids = photos.mapTo(HashSet()) { it.id }
         val textIndex = TextIndex(context)
         val faceIndex = FaceIndex(context)
@@ -120,6 +137,9 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
 
         val renderer = EditRenderer(context)
         val batches = AtomicInteger()
+        // Photos every model that wanted them is done with. Counted together, as a model with few
+        // photos to look at would otherwise hold the progress shown at its own small number.
+        val finished = AtomicInteger()
         val lanes = ArrayList<Lane<*>>()
         try {
             coroutineScope {
@@ -139,7 +159,7 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
                 lanes.forEach { lane ->
                     lane.onBatch = {
                         setProgress(workDataOf(PROGRESS to batches.incrementAndGet()))
-                        val done = lanes.minOf { it.done.get() }
+                        val done = finished.get()
                         if (inForeground.get()) notifications.update(done) else tryForeground(done)
                     }
                 }
@@ -160,7 +180,7 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
                                 renderer.decode(photo, if (needsText(photo) || needsFaces(photo)) MAX_SIDE else DESCRIBE_SIDE)
                             }.getOrNull()
                         }
-                        val shared = SharedBitmap(bitmap, wanted.size)
+                        val shared = SharedBitmap(bitmap, wanted.size) { finished.incrementAndGet() }
                         wanted.forEach { it.photos.send(Scan(photo, shared)) }
                     }
                 } finally {
@@ -181,17 +201,19 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
     private class Scan(val photo: Media, val image: SharedBitmap)
 
     /** A decoded photo shared by several models; freed once the last of them is done with it. */
-    private class SharedBitmap(val bitmap: Bitmap?, users: Int) {
+    private class SharedBitmap(val bitmap: Bitmap?, users: Int, private val onDone: () -> Unit) {
         private val left = AtomicInteger(users)
 
         fun release() {
-            if (left.decrementAndGet() == 0) bitmap?.recycle()
+            if (left.decrementAndGet() == 0) {
+                bitmap?.recycle()
+                onDone()
+            }
         }
     }
 
-    /** One model's queue of photos, and how many it has finished. */
+    /** One model's queue of photos. */
     private class Lane<T>(val photos: Channel<Scan>) {
-        val done = AtomicInteger()
         var onBatch: suspend () -> Unit = {}
     }
 
@@ -214,7 +236,6 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
                     val result = scan.image.bitmap?.let { runCatching { look(it) }.getOrNull() }
                     scan.image.release()
                     found += scan.photo to result
-                    lane.done.incrementAndGet()
                     if (found.size >= BATCH) {
                         save(found)
                         found.clear()
@@ -234,9 +255,8 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
         private const val NOW = "recognition-now"
         // Names used before faces were added; cancelled so old schedules don't linger.
         private val OLD_NAMES = listOf("text-index", "text-index-now")
-        private const val KEY_TEXT = "text"
-        private const val KEY_FACES = "faces"
-        private const val KEY_DESCRIBE = "describe"
+        // Held by the run at work, and while what was found is cleared.
+        private val running = Mutex()
         private const val PROGRESS = "batches"
         private const val BATTERY_THREADS = 2
         private const val BATCH = 20
@@ -254,10 +274,11 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
         /**
          * Makes sure the work happens for what's turned on ([readText], [findFaces], [describe]): once soon,
          * and again every 12 hours for new photos, only while charging if [onlyWhileCharging].
-         * With none of them on, it stops instead. [restart] starts a run
-         * under way over, for when the settings changed.
+         * With none of them on, it stops instead. What was found by the ones turned off is deleted.
+         * [restart] is for when the settings changed: every run is stopped and waited for first,
+         * so one under way can't add back what's being deleted.
          */
-        fun schedule(
+        suspend fun schedule(
             context: Context,
             readText: Boolean,
             findFaces: Boolean,
@@ -267,9 +288,17 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
         ) {
             val work = WorkManager.getInstance(context)
             OLD_NAMES.forEach(work::cancelUniqueWork)
-            if (!readText) TextIndex(context).clear()
-            if (!findFaces) FaceIndex(context).clear()
-            if (!describe) DescriptionIndex(context).clear()
+            fun forget() {
+                if (!readText) TextIndex(context).clear()
+                if (!findFaces) FaceIndex(context).clear()
+                if (!describe) DescriptionIndex(context).clear()
+            }
+            if (restart) {
+                WORK_NAMES.forEach { work.cancelUniqueWork(it).await() }
+                running.withLock { forget() }
+            } else {
+                forget()
+            }
             if (!readText && !findFaces && !describe) {
                 WORK_NAMES.forEach(work::cancelUniqueWork)
                 return
@@ -278,18 +307,20 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
                 .setRequiresCharging(onlyWhileCharging)
                 .setRequiresBatteryNotLow(true)
                 .build()
-            val data = workDataOf(KEY_TEXT to readText, KEY_FACES to findFaces, KEY_DESCRIBE to describe)
             work.enqueueUniquePeriodicWork(
                 PERIODIC,
                 ExistingPeriodicWorkPolicy.UPDATE,
-                PeriodicWorkRequestBuilder<RecognitionWorker>(12, TimeUnit.HOURS).setConstraints(constraints).setInputData(data).build(),
+                PeriodicWorkRequestBuilder<RecognitionWorker>(12, TimeUnit.HOURS)
+                    // The one started now does the first round.
+                    .setInitialDelay(12, TimeUnit.HOURS)
+                    .setConstraints(constraints)
+                    .build(),
             )
-            // After a change of settings it's replaced, so the change takes effect now rather
-            // than after a run that started with the old ones; otherwise a run under way is kept.
+            // A run under way is kept; after a change of settings there's none left.
             work.enqueueUniqueWork(
                 NOW,
-                if (restart) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
-                OneTimeWorkRequestBuilder<RecognitionWorker>().setConstraints(constraints).setInputData(data).build(),
+                ExistingWorkPolicy.KEEP,
+                OneTimeWorkRequestBuilder<RecognitionWorker>().setConstraints(constraints).build(),
             )
         }
     }

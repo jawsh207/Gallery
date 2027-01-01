@@ -1,5 +1,7 @@
 package app.roll.gallery.ui.photos
 
+import app.roll.gallery.ui.components.rememberToday
+import app.roll.gallery.data.day
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
@@ -55,7 +57,6 @@ import app.roll.gallery.data.GroupBy
 import app.roll.gallery.data.dragSelection
 import app.roll.gallery.ui.components.MediaThumb
 import app.roll.gallery.ui.components.text
-import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import kotlinx.coroutines.isActive
@@ -96,9 +97,9 @@ fun MediaGrid(
     groupBy: GroupBy = GroupBy.Taken,
     stackSizes: Map<Long, Int> = emptyMap(),
 ) {
-    val today = remember { LocalDate.now() }
+    val today = rememberToday()
     val zone = remember { ZoneId.systemDefault() }
-    val sections = remember(items, zoom.byMonth, groupBy) { buildSections(items, zoom.byMonth, today, zone, groupBy) }
+    val sections = remember(items, zoom.byMonth, groupBy, today) { buildSections(items, zoom.byMonth, today, zone, groupBy) }
     val entries = remember(sections) {
         sections.flatMap { section -> listOf(GridEntry.Header(section)) + section.items.map { GridEntry.Cell(it, section) } }
     }
@@ -220,13 +221,21 @@ fun MediaGrid(
                 },
         ) {
             header()
-            for (entry in entries) {
-                when (entry) {
-                    is GridEntry.Header -> item(
-                        key = "h:${entry.section.key}",
-                        span = { GridItemSpan(maxLineSpan) },
-                        contentType = "header",
-                    ) {
+            // One block for every entry rather than one each: this runs again on every change of
+            // the selection, and a big library has tens of thousands.
+            items(
+                count = entries.size,
+                key = { index ->
+                    when (val entry = entries[index]) {
+                        is GridEntry.Header -> "h:${entry.section.key}"
+                        is GridEntry.Cell -> entry.media.id
+                    }
+                },
+                span = { index -> GridItemSpan(if (entries[index] is GridEntry.Header) maxLineSpan else 1) },
+                contentType = { index -> if (entries[index] is GridEntry.Header) "header" else "cell" },
+            ) { index ->
+                when (val entry = entries[index]) {
+                    is GridEntry.Header -> {
                         SectionHeader(
                             label = entry.section.label,
                             selecting = selecting,
@@ -237,7 +246,7 @@ fun MediaGrid(
                             },
                         )
                     }
-                    is GridEntry.Cell -> item(key = entry.media.id, contentType = "cell") {
+                    is GridEntry.Cell -> {
                         val media = entry.media
                         MediaThumb(
                             media = media,
@@ -260,6 +269,7 @@ fun MediaGrid(
         FastScroller(
             state = state,
             entries = entries,
+            groupBy = groupBy,
             contentPadding = contentPadding,
             modifier = Modifier.align(Alignment.TopEnd),
         )
@@ -291,6 +301,5 @@ private fun SectionHeader(label: SectionLabel, selecting: Boolean, allSelected: 
     }
 }
 
-/** The month a grid entry belongs to, for the fast-scroll bubble. */
-internal fun GridEntry.month(zone: ZoneId): YearMonth =
-    YearMonth.from(section.items.first().let { java.time.Instant.ofEpochMilli(it.takenAt).atZone(zone) })
+/** The month a grid entry is grouped under by [by], for the fast-scroll bubble. */
+internal fun GridEntry.month(zone: ZoneId, by: GroupBy): YearMonth = YearMonth.from(section.items.first().day(zone, by))

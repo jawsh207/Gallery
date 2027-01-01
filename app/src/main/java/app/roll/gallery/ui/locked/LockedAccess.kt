@@ -1,5 +1,13 @@
 package app.roll.gallery.ui.locked
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
+import app.roll.gallery.data.canReadLocation
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
@@ -65,20 +73,50 @@ fun SecureWindow() {
 /**
  * Something that moves photos into the Locked folder: Gallery copies them in, then Android asks
  * to delete the originals (unless Media management is on). If that's refused, the copies are
- * removed again. [onDone] runs once the request has been answered.
+ * removed again. [onDone] runs once the request has been answered. Without the media location
+ * permission the copies would lose where they were taken, for good once the originals go, so
+ * it's asked for first, and if it's refused the user chooses whether to carry on.
  */
 @Composable
 fun rememberMoveToLocked(viewModel: GalleryViewModel, onDone: () -> Unit = {}): (List<Media>) -> Unit {
-    var pending by remember { mutableStateOf<List<Media>?>(null) }
+    val context = LocalContext.current
+    var pending by remember { mutableStateOf<Pair<List<Media>, List<Media>>?>(null) }
+    var waiting by remember { mutableStateOf<List<Media>>(emptyList()) }
+    var warning by remember { mutableStateOf(false) }
     val request = rememberRequestLauncher { agreed ->
-        pending?.let { viewModel.finishLocking(it, deleted = agreed) }
+        pending?.let { (originals, copies) -> viewModel.finishLocking(originals, copies, deleted = agreed) }
         pending = null
         onDone()
     }
-    return { items ->
+    val move: (List<Media>) -> Unit = { items ->
         viewModel.startLocking(items) { originals, copies ->
-            pending = copies
+            pending = originals to copies
             request(viewModel.deleteRequest(originals))
+        }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) move(waiting) else warning = true
+    }
+    if (warning) {
+        AlertDialog(
+            onDismissRequest = { warning = false },
+            title = { Text(stringResource(R.string.locked_no_location_title)) },
+            text = { Text(stringResource(R.string.locked_no_location_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    warning = false
+                    move(waiting)
+                }) { Text(stringResource(R.string.locked_no_location_go)) }
+            },
+            dismissButton = { TextButton(onClick = { warning = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    return { items ->
+        if (context.canReadLocation()) {
+            move(items)
+        } else {
+            waiting = items
+            permission.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
         }
     }
 }

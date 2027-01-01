@@ -68,4 +68,16 @@ class TimelineTest {
         assertEquals(GridZoom.Months, GridZoom.Months.zoomOut())
         assertEquals(GridZoom.Large, GridZoom.Days.zoomIn())
     }
+
+    @Test
+    fun dayFinderAgreesWithTheSlowWay() {
+        // A zone with clock changes, in no particular order, and dates before 1970.
+        val zone = java.time.ZoneId.of("America/New_York")
+        val days = DayFinder(zone)
+        val hour = 60 * 60 * 1000L
+        val moments = (0..2000).map { at(2026, 10, 1) + it * hour } + (0..50).map { -it * 7 * hour } + listOf(0L)
+        for (millis in moments) {
+            assertEquals(java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDate(), days.dayOf(millis))
+        }
+    }
 }

@@ -7,7 +7,6 @@ import app.roll.gallery.R
 import app.roll.gallery.data.FrameSource
 import app.roll.gallery.data.Library
 import app.roll.gallery.data.Memory
-import app.roll.gallery.data.allMemories
 import app.roll.gallery.data.framePhotos
 import app.roll.gallery.data.framePick
 import app.roll.gallery.data.widgetMemory
@@ -30,7 +29,7 @@ class MemoriesWidget : PhotoWidget() {
         library ?: return noAccessViews(context)
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
-        val memory = widgetMemory(allMemories(library.timeline, today, zone))
+        val memory = widgetMemory(library.memories(today, zone))
         if (memory != null) {
             return photoViews(
                 context, loadPicture(context, memory.cover, size),
