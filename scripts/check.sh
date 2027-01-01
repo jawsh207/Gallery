@@ -177,8 +177,8 @@ except Exception as e: print('UNREADABLE', e)
 PY
 }
 allow() { sleep 2; shot "dialog-$1"; tap matching '^(allow|delete|move|ok)$'; sleep 6; }
-CAM=/data/media/0/DCIM/Camera
-sums() { adb shell "cd $CAM && md5sum *" | tr -d '\r' | sort -k2 > "$OUT/$1.sums"; }
+CAM=/data/media/0
+sums() { adb shell "cd $CAM && find DCIM Pictures -type f -name '*.*' | grep -v trashed | xargs md5sum" | tr -d '\r' | sort -k2 > "$OUT/$1.sums"; }
 changed() { diff "$OUT/$1.sums" "$OUT/$2.sums" | grep '^[<>]'; }
 
 # Photo access from before the location was asked for.
@@ -204,14 +204,16 @@ F=$(changed b c | grep '^>' | head -1 | awk '{print $3}'); adb pull "$CAM/$F" "$
 
 # 3. Lock.
 open_app
-if tap_photo Today 2; then tap "More options"; sleep 2; shot menu; tap matching "Move to Locked folder"; allow lock; fi
+if tap_photo Today 2; then tap "More options"; sleep 2; shot menu; tap matching "Move to Locked folder"; sleep 4; shot dialog-refuse; tap matching "^(don.t allow|deny|cancel)$"; sleep 4
+  sums r; say "refused lock: $(changed c r | tr '\n' ';') locked now: [$(adb shell ls /data/data/$PKG/files/locked | tr '\n' ' ')]"
+  tap "More options"; sleep 2; tap matching "Move to Locked folder"; allow lock; fi
 shot locked
 sums d; say "lock: $(changed c d | tr '\n' ';')"
 F=$(adb shell "ls /data/data/$PKG/files/locked/*.jpg" | tr -d '\r' | head -1); adb pull "$F" "$OUT/locked.jpg" > /dev/null; say "locked file: $(gps "$OUT/locked.jpg")"
 
 # 4. A save cut short: the picture is half written and its backup is waiting.
 adb shell am force-stop $PKG
-F=$(adb shell "ls $CAM" | tr -d '\r' | tail -1)
+F=$(adb shell "ls $CAM/DCIM/Camera" | tr -d '\r' | tail -1); CAM=$CAM/DCIM/Camera; sums() { adb shell "cd $CAM && md5sum *" | tr -d '\r' | sort -k2 > "$OUT/$1.sums"; }
 ID=$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name | tr -d '\r' | grep "_display_name=$F" | sed 's/.*_id=\([0-9]*\).*/\1/')
 D=/data/data/$PKG/files/edit_backup
 U=$(adb shell stat -c %u /data/data/$PKG | tr -d '\r')
@@ -233,4 +235,13 @@ say "service after: [$(adb shell dumpsys activity services $PKG | grep -c Making
 open_app; shot end
 say "crashes: $(adb logcat -d -b crash | grep -c "Process: $PKG")"
 adb logcat -d -b crash > "$OUT/crash.txt"; adb logcat -d | grep -iE "gallery|ForegroundService" | tail -400 > "$OUT/log.txt"
+python3 - "$OUT" <<'PY'
+import sys,glob,base64,io
+from PIL import Image
+for f in sorted(glob.glob(sys.argv[1]+'/[0-9]*.png')):
+    try:
+        i=Image.open(f).convert('RGB'); i.thumbnail((330,740)); b=io.BytesIO(); i.save(b,'JPEG',quality=45)
+        print('IMG64',f.split('/')[-1],base64.b64encode(b.getvalue()).decode())
+    except Exception as e: print(f,e)
+PY
 true
