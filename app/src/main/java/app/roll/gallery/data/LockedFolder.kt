@@ -85,7 +85,8 @@ class LockedFolder(private val context: Context) {
 
     /**
      * Ends moves that were cut short, when the app was stopped while Android was asking. Moves
-     * still going on in this process are left alone.
+     * still going on in this process are left alone. Not to be called while Android may still be
+     * asking about one.
      */
     fun settleInterrupted() {
         for (note in dir.listFiles { file -> file.name.endsWith(".json") }.orEmpty()) {
@@ -111,7 +112,7 @@ class LockedFolder(private val context: Context) {
                 finished.writeSynced { it.write(json.toString().toByteArray()) }
                 finished.renameTo(note)
             }
-            // Can't tell now; asked again the next time Gallery opens.
+            // Can't tell now; looked for again the next time Gallery opens.
             null -> Unit
         }
         return true

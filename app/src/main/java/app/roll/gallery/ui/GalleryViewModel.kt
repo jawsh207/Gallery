@@ -591,10 +591,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     val unlocked: StateFlow<Boolean> = _unlocked
 
     init {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { lockedFolder.settleInterrupted() }
-            refreshLocked()
-        }
+        refreshLocked()
     }
 
     /** Re-reads the Locked folder's contents. */
@@ -634,13 +631,23 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     // Copies in the Locked folder whose originals Android has been asked to delete.
     private var unanswered: List<Media> = emptyList()
 
+    private var interruptedSettled = false
+
     /**
      * Ends moves into the Locked folder whose answer got lost: the screen that asked can close
-     * while Android's question is up. Called once Gallery has been in front again for a moment, by
-     * when an answer would have arrived.
+     * while Android's question is up, or the app be stopped. Called once Gallery has been in front
+     * for a moment, by when an answer would have arrived. It mustn't be any sooner: Android's
+     * question can outlive the app, and a copy removed while it's still up would be the only one
+     * left if it's then agreed to.
      */
     fun settleLocking() {
         if (unanswered.isNotEmpty()) finishLocking(unanswered, deleted = false)
+        if (interruptedSettled) return
+        interruptedSettled = true
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { lockedFolder.settleInterrupted() }
+            refreshLocked()
+        }
     }
 
     /**
