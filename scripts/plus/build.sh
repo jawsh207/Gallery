@@ -15,8 +15,10 @@ OUT="$ROOT/build/plus"
 WORK="$OUT/work"
 rm -rf "$OUT"; mkdir -p "$WORK/download" "$OUT/assets/ocr" "$OUT/assets/faces" "$OUT/assets/clip" "$OUT/test"
 
-# Exact versions: a newer tokenizers stopped working with prepare_models.py.
-python3 -m pip install --quiet "onnxruntime==$ORT_VERSION" "onnx==1.17.0" "pillow==11.1.0" "numpy==2.2.1" "tokenizers==0.21.0"
+# Exact versions. A newer tokenizers stopped working with prepare_models.py, and Pillow draws the
+# lines the shrunk text reader is tested on: with an older one it came out a line worse and the
+# slower full-size reader was kept. Check the "Reader model" note on the run page after changing them.
+python3 -m pip install --quiet "onnxruntime==$ORT_VERSION" "onnx==1.17.0" "pillow==13.0.0" "numpy==2.6.0" "tokenizers==0.21.0"
 
 # Download each model and check it against its pinned SHA-256.
 grep -v '^#' "$HERE/models.txt" | while read -r name url sha; do
