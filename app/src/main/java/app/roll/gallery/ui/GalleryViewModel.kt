@@ -1,5 +1,7 @@
 package app.roll.gallery.ui
 
+import app.roll.gallery.ui.access.PhotoAccess
+import app.roll.gallery.ui.access.photoAccess
 import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
