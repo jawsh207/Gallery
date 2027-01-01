@@ -11,7 +11,7 @@ import java.util.Collections
 import org.json.JSONObject
 
 /**
- * Writes an edited photo over the original without risking it. Writing over a file empties it
+ * Writes a changed photo (an edit, or a new date) over the original without risking it. Writing over a file empties it
  * first, so a full disk or the app being stopped half way would leave neither version. A copy of
  * the original is kept in Gallery's private storage until the new one is completely written; if
  * that fails the original is put back, and if the app was stopped, [recover] does it the next time
@@ -70,8 +70,13 @@ class EditBackups(private val context: Context) {
                 backup.delete()
                 continue
             }
+            val json = runCatching { JSONObject(note.readText()) }.getOrNull()
+            // The note is finished before the original is touched, so half a note means it's whole.
+            if (json == null) {
+                forget(backup, note)
+                continue
+            }
             runCatching {
-                val json = JSONObject(note.readText())
                 val uri = Uri.parse(json.getString("uri"))
                 val now = runCatching { resolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull()
                 val settled = now == json.getLong("size") || now == backup.length()

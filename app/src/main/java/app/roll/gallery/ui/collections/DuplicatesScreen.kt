@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.collections
 
+import app.roll.gallery.data.stillThere
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -68,10 +69,14 @@ fun DuplicatesScreen(viewModel: GalleryViewModel, library: Library, onBack: () -
     val scan by viewModel.duplicates.collectAsStateWithLifecycle()
     // Runs again whenever the library changes (after trashing, say); unchanged photos aren't re-read.
     LaunchedEffect(library) { viewModel.scanDuplicates(library) }
-    val groups = scan?.groups
-    var marked by remember { mutableStateOf(emptySet<Long>()) }
-    LaunchedEffect(groups) {
-        marked = groups.orEmpty().flatMap { g -> g.items.filter { it.id != g.keep.id } }.map { it.id }.toSet()
+    val groups = remember(scan?.groups, library.items) {
+        scan?.groups?.let { found -> stillThere(found, library.items.mapTo(HashSet()) { it.id }) }
+    }
+    // Only what was changed by hand is kept, by photo: looking again (after any change in the
+    // library) works out the rest afresh but must never tick a photo someone chose to keep.
+    var chosen by remember { mutableStateOf(emptyMap<Long, Boolean>()) }
+    val marked = remember(groups, chosen) {
+        groups.orEmpty().flatMap { g -> g.items.filter { chosen[it.id] ?: (it.id != g.keep.id) } }.map { it.id }.toSet()
     }
     val markedItems = groups.orEmpty().flatMap { it.items }.filter { it.id in marked }
     val trash = rememberTrash(viewModel)
@@ -131,7 +136,7 @@ fun DuplicatesScreen(viewModel: GalleryViewModel, library: Library, onBack: () -
                     )
                 }
                 items(groups, key = { g -> g.items.joinToString(",") { it.id.toString() } }) { group ->
-                    GroupRow(group, marked) { id -> marked = if (id in marked) marked - id else marked + id }
+                    GroupRow(group, marked) { id -> chosen = chosen + (id to (id !in marked)) }
                 }
             }
         }

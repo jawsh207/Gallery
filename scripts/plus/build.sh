@@ -56,5 +56,21 @@ python3 "$WORK/onnxruntime/tools/ci_build/github/android/build_aar_package.py" \
   --include_ops_by_config "$CONFIG" \
   "$HERE/ort_settings.json"
 AAR=$(find "$WORK/ort-build" -name 'onnxruntime-android-*.aar' | head -1)
+# Newer phones can use 16 KB memory pages, and refuse libraries laid out for 4 KB ones.
+python3 - "$AAR" <<'PY'
+import struct, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as aar:
+    for name in aar.namelist():
+        if not name.endswith(".so"):
+            continue
+        so = aar.read(name)
+        table, = struct.unpack_from("<Q", so, 32)
+        size, count = struct.unpack_from("<HH", so, 54)
+        loads = [table + i * size for i in range(count) if struct.unpack_from("<I", so, table + i * size)[0] == 1]
+        align = min(struct.unpack_from("<Q", so, at + 48)[0] for at in loads)
+        print(f"{name}: laid out for {align // 1024} KB pages")
+        if align < 16384:
+            sys.exit(f"::error::{name} won't load on phones with 16 KB pages")
+PY
 cp "$AAR" "$OUT/onnxruntime-plus.aar"
 ls -l "$OUT/onnxruntime-plus.aar" "$OUT/assets/ocr" "$OUT/assets/faces" "$OUT/assets/clip"

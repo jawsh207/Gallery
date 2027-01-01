@@ -91,7 +91,7 @@ class FaceIndex(context: Context) {
     /** Adds [entries] to the end of the file. */
     fun append(entries: List<FaceEntry>) {
         if (entries.isEmpty()) return
-        file.appendText(entries.joinToString("") { formatFaceLine(it) + "\n" })
+        file.appendLines(entries.joinToString("") { formatFaceLine(it) + "\n" })
     }
 
     /** Replaces the whole file with [entries]. */

@@ -1,5 +1,9 @@
 package app.roll.gallery.ui
 
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import app.roll.gallery.ui.components.isTooMany
+import kotlinx.coroutines.delay
 import android.Manifest
 import android.widget.Toast
 import app.roll.gallery.data.canReadLocation
@@ -204,7 +208,7 @@ fun GalleryApp(
     }
 
     if (request is ExternalRequest.Pick) {
-        PickScreen(loaded, request, onDone = { picked -> finish(picked?.map { it.uri }) })
+        PickScreen(loaded, request, onDone = { picked -> if (picked == null || !context.isTooMany(picked.size)) finish(picked?.map { it.uri }) })
         BackHandler { finish(null) }
         return
     }
@@ -232,6 +236,15 @@ fun GalleryApp(
     }
 
     AskForNotifications(viewModel)
+
+    // Stops waiting whenever Gallery isn't in front, as while Android asks about the next lot.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            delay(1500)
+            viewModel.settleLocking()
+        }
+    }
 
     // The Locked folder locks again whenever the app leaves the screen.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.lock() }
@@ -367,7 +380,11 @@ private fun Home(
     val selected = library.items.filter { it.id in selectedWithStacks }
     val selecting = selected.isNotEmpty() && (tab == Tab.Photos || tab == Tab.Videos)
     // A selection belongs to the tab it was made on.
-    LaunchedEffect(tab) { selectedIds = emptySet() }
+    LaunchedEffect(tab) {
+        selectedIds = emptySet()
+        // People and Things are only read from storage once there's somewhere to show them.
+        if (tab == Tab.Collections) viewModel.wantRecognition()
+    }
     val gridState = rememberLazyGridState()
     val videoGridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()

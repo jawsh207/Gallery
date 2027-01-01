@@ -1,5 +1,6 @@
 package app.roll.gallery.recognition
 
+import java.io.RandomAccessFile
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -57,4 +58,32 @@ class IndexTail(private val file: File) {
         }
         return changed
     }
+}
+
+/**
+ * Adds [lines] (whole ones, each with its end) to the end of this index file. If the app was
+ * stopped while writing last time, the file ends in part of a line: that's cut off first, so it
+ * isn't taken for an entry or run into the next one, and its photo is looked at again.
+ */
+internal fun File.appendLines(lines: String) {
+    if (length() > 0) {
+        RandomAccessFile(this, "rw").use { file ->
+            var end = file.length()
+            val piece = ByteArray(4096)
+            while (end > 0) {
+                val from = maxOf(0, end - piece.size)
+                file.seek(from)
+                file.readFully(piece, 0, (end - from).toInt())
+                val last = (end - from).toInt() - 1
+                val newline = (last downTo 0).firstOrNull { piece[it] == '\n'.code.toByte() }
+                if (newline != null) {
+                    end = from + newline + 1
+                    break
+                }
+                end = from
+            }
+            if (end < file.length()) file.setLength(end)
+        }
+    }
+    appendText(lines)
 }

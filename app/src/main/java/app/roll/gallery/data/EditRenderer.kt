@@ -1,8 +1,6 @@
 package app.roll.gallery.data
 
-import android.graphics.BitmapFactory
 import java.io.File
-import java.io.InputStream
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -82,7 +80,7 @@ class EditRenderer(private val context: Context) {
      */
     fun canReplace(media: Media): Boolean {
         if (!canOverwrite(media.mimeType) || context.wholeUri(media) == null) return false
-        val size = runCatching { resolver.openInputStream(media.uri)?.use { boundsOf(it) } }.getOrNull() ?: return false
+        val size = runCatching { resolver.openInputStream(media.uri)?.use { pictureSize(it) } }.getOrNull() ?: return false
         return max(size.first, size.second) in 1..MAX_SAVE_SIDE && readMotionVideo(resolver, media) == null
     }
 
@@ -166,14 +164,7 @@ class EditRenderer(private val context: Context) {
 
     /** Throws unless [file] reads back as a picture of [size], before anything is replaced with it. */
     private fun checkReadable(file: File, size: Pair<Int, Int>) =
-        check(file.inputStream().use { boundsOf(it) } == size) { "the saved file doesn't read back" }
-
-    /** The width and height of the picture in [input], read without decoding it. */
-    private fun boundsOf(input: InputStream): Pair<Int, Int> {
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeStream(input, null, options)
-        return options.outWidth to options.outHeight
-    }
+        check(file.inputStream().use { pictureSize(it) } == size) { "the saved file doesn't read back" }
 
     /** How a saved photo is written. */
     private data class Output(val compress: Bitmap.CompressFormat, val mimeType: String, val extension: String)

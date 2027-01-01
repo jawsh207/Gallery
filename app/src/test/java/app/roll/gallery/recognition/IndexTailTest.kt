@@ -54,4 +54,20 @@ class IndexTailTest {
         assertTrue(tail.follow())
         assertEquals(emptyList<String>(), lines)
     }
+
+    @Test
+    fun aHalfWrittenLineIsDroppedBeforeAddingMore() {
+        val file = File(folder.root, "index.tsv")
+        file.appendLines("one\n")
+        file.appendText("two, cut sho")
+        file.appendLines("three\n")
+        assertEquals("one\nthree\n", file.readText())
+        // Longer than the pieces it looks back through, and with no whole line before it.
+        file.writeText("x".repeat(10_000))
+        file.appendLines("four\n")
+        assertEquals("four\n", file.readText())
+        file.writeText("five\n" + "y".repeat(10_000))
+        file.appendLines("six\n")
+        assertEquals("five\nsix\n", file.readText())
+    }
 }

@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.people
 
+import app.roll.gallery.recognition.findPerson
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -124,10 +125,13 @@ fun PersonScreen(
     onOpen: (Media) -> Unit,
 ) {
     val people by viewModel.people.collectAsStateWithLifecycle()
-    val person = people.firstOrNull { it.key == personKey }
+    val ready by viewModel.peopleReady.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.wantRecognition() }
+    val person = findPerson(people, personKey)
     if (person == null) {
         // Give the grouping a moment (it's worked out in the background) before giving up.
-        LaunchedEffect(people) {
+        LaunchedEffect(people, ready) {
+            if (!ready) return@LaunchedEffect
             kotlinx.coroutines.delay(1500)
             onBack()
         }

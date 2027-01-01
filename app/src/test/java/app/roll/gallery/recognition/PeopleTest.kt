@@ -121,4 +121,15 @@ class PeopleTest {
         assertEquals("beach\nalice", text[1L])
         assertEquals("alice", text[3L])
     }
+
+    @Test
+    fun aPersonIsStillFoundWhenTheirFirstFaceChanges() {
+        val face = StoredFace(0f, 0f, 0.1f, 0.1f, floatArrayOf(1f))
+        fun person(vararg faces: String) = Person(faces.first(), null, null, faces.toList(), emptySet(), 1, face)
+        val now = listOf(person("7#0"), person("3#1", "9#0", "12#2"))
+        // Known as 9#0 until an older photo, 3, was looked at.
+        org.junit.Assert.assertEquals("3#1", findPerson(now, "9#0")?.key)
+        org.junit.Assert.assertEquals("7#0", findPerson(now, "7#0")?.key)
+        org.junit.Assert.assertNull(findPerson(now, "99#0"))
+    }
 }

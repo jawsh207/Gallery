@@ -8,6 +8,10 @@ name: Build APK
 #     branch, or a version tag such as v1.0. The `release` variant, signed with the
 #     separate release key, attached to a GitHub Release tagged v<version name from
 #     version.txt>, with that version's CHANGELOG.md section as its notes.
+#
+# Actions from outside GitHub are pinned to an exact commit (the version is beside it), so a moved
+# tag can't bring other code into a run that holds the signing key. The key is also removed as
+# soon as everything is signed.
 
 on:
   push:
@@ -128,7 +132,7 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           echo "sdk.dir=$ANDROID_HOME" > local.properties
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
 
       # Picks the key for this kind of build. A release must have its key; a test build
       # without the dev key falls back to a throwaway one and says so.
@@ -238,9 +242,17 @@ jobs:
           cp app/build/outputs/apk/release/*.apk "$RUNNER_TEMP/emulator/gallery.apk"
           rm -rf app/build/outputs/apk && cp -r "$RUNNER_TEMP/apk-kept" app/build/outputs/apk
 
+      - name: Remove the signing key
+        if: always()
+        run: |
+          shred -u "$RUNNER_TEMP/signing.jks" 2> /dev/null || true
+          for name in STORE_FILE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            echo "ORG_GRADLE_PROJECT_RELEASE_$name=" >> "$GITHUB_ENV"
+          done
+
       - name: Launch check
         if: env.IS_RELEASE == 'true' || env.SHRUNK_TEST == 'true'
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 36
           arch: x86_64
@@ -276,7 +288,7 @@ jobs:
       # Creates the tag when it doesn't exist yet (a push to the release branch).
       - name: Publish GitHub Release
         if: env.IS_RELEASE == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           target_commitish: ${{ inputs.ref || github.sha }}

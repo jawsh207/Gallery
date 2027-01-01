@@ -42,7 +42,7 @@ class TextIndex(context: Context) {
     /** Adds [entries] to the end of the file. */
     fun append(entries: List<IndexEntry>) {
         if (entries.isEmpty()) return
-        file.appendText(entries.joinToString("") { formatIndexLine(it) + "\n" })
+        file.appendLines(entries.joinToString("") { formatIndexLine(it) + "\n" })
     }
 
     /** Replaces the whole file with [entries], dropping old and repeated lines. */

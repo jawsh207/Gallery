@@ -1,5 +1,6 @@
 package app.roll.gallery.data
 
+import android.graphics.BitmapFactory
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -34,3 +35,10 @@ fun Context.wholeUri(media: Media): Uri? {
 /** Opens [media] to read, whole if Android allows it, otherwise with its location blanked out. */
 fun Context.openOriginal(media: Media): InputStream =
     requireNotNull(contentResolver.openInputStream(wholeUri(media) ?: media.uri)) { "can't open the file" }
+
+/** The width and height of the picture in [input], read without decoding it. */
+internal fun pictureSize(input: InputStream): Pair<Int, Int> {
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeStream(input, null, options)
+    return options.outWidth to options.outHeight
+}

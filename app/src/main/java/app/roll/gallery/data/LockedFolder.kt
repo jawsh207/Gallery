@@ -1,5 +1,7 @@
 package app.roll.gallery.data
 
+import android.os.Bundle
+import java.util.Collections
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
@@ -32,7 +34,8 @@ class LockedFolder(private val context: Context) {
 
     /**
      * Copies [media] into the folder and returns it as it now is there, or null if the copy
-     * failed. The copy is whole, location included, if Android allows it (see [openOriginal]), and
+     * failed. It counts as half moved, with the original's address in its note, until [settle]
+     * hears whether the original was deleted. The copy is whole, location included, if Android allows it (see [openOriginal]), and
      * safely on the storage before this returns, since the original is deleted next. The original isn't touched; the caller deletes it once the copy is safe.
      */
     fun add(media: Media): Media? {
@@ -41,6 +44,7 @@ class LockedFolder(private val context: Context) {
         val extension = media.fileName.substringAfterLast('.', "").takeIf { it.isNotBlank() && it.length <= 5 } ?: "bin"
         val file = File(dir, "$id.$extension")
         val note = File(dir, "$id.json")
+        moving += id
         return runCatching {
             context.openOriginal(media).use { input -> file.writeSynced { input.copyTo(it) } }
             check(file.length() > 0) { "nothing was copied" }
@@ -55,6 +59,7 @@ class LockedFolder(private val context: Context) {
                 put("duration", media.durationMs)
                 put("path", media.path)
                 put("album", media.albumName)
+                put(ORIGINAL, media.uri.toString())
             }
             note.writeSynced { it.write(json.toString().toByteArray()) }
             read(note)
@@ -62,8 +67,66 @@ class LockedFolder(private val context: Context) {
             // Leave nothing half-copied behind.
             file.delete()
             note.delete()
+            moving -= id
         }.getOrNull()
     }
+
+    /**
+     * Ends the move of [copies] into the folder: [deleted] when Android deleted every original. If
+     * it didn't, each original is looked for, and a copy is removed only if its original is
+     * certainly still there; otherwise the copy may be the last one. Returns the copies kept.
+     */
+    fun settle(copies: List<Media>, deleted: Boolean): List<Media> = copies.filter { copy ->
+        val note = File(dir, "${copy.id}.json")
+        val kept = runCatching { settle(note, deleted) }.getOrDefault(true)
+        moving -= copy.id
+        kept
+    }
+
+    /**
+     * Ends moves that were cut short, when the app was stopped while Android was asking. Moves
+     * still going on in this process are left alone.
+     */
+    fun settleInterrupted() {
+        for (note in dir.listFiles { file -> file.name.endsWith(".json") }.orEmpty()) {
+            if (note.nameWithoutExtension.toLongOrNull() in moving) continue
+            runCatching { settle(note, deleted = false) }
+        }
+    }
+
+    /** Ends the move [note] tells of, if it's half done; false if that removed the copy. */
+    private fun settle(note: File, deleted: Boolean): Boolean {
+        val json = JSONObject(note.readText())
+        val original = json.optString(ORIGINAL).ifEmpty { return true }
+        val file = File(dir, json.getString("file"))
+        when (if (deleted) false else isThere(Uri.parse(original), json.optString("name"), file.length())) {
+            true -> {
+                file.delete()
+                note.delete()
+                return false
+            }
+            false -> {
+                json.remove(ORIGINAL)
+                val finished = File(dir, "${note.name}.new")
+                finished.writeSynced { it.write(json.toString().toByteArray()) }
+                finished.renameTo(note)
+            }
+            // Can't tell now; asked again the next time Gallery opens.
+            null -> Unit
+        }
+        return true
+    }
+
+    /**
+     * Whether the media store still has the file it had at [uri], going by its [name] and [size]
+     * too, since an address could come to mean another file. Null if it doesn't answer.
+     */
+    private fun isThere(uri: Uri, name: String, size: Long): Boolean? = runCatching {
+        val args = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE) }
+        resolver.query(uri, arrayOf(MediaColumns.DISPLAY_NAME, MediaColumns.SIZE), args, null)?.use { c ->
+            c.moveToFirst() && c.getString(0) == name && c.getLong(1) == size
+        }
+    }.getOrNull()
 
     /** Deletes [media] from the folder for good. */
     fun delete(media: Media) {
@@ -133,6 +196,12 @@ class LockedFolder(private val context: Context) {
     private companion object {
         /** The folder inside Gallery's private files; also named in the backup rules. */
         const val LOCKED_DIR = "locked"
+
+        /** In a note, the original's address while it's half moved. */
+        const val ORIGINAL = "original"
+
+        /** Items being moved in by this process, by id. */
+        val moving: MutableSet<Long> = Collections.synchronizedSet(HashSet())
     }
 }
 

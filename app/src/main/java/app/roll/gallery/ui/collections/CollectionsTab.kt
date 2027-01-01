@@ -70,7 +70,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.SwapVert
 import app.roll.gallery.data.Library
 import app.roll.gallery.data.MediaSet
-import app.roll.gallery.data.buildAlbums
 import app.roll.gallery.image.thumbnail
 import app.roll.gallery.ui.components.EmptyState
 import coil3.compose.AsyncImage

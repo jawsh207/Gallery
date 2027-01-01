@@ -80,17 +80,17 @@ fun SecureWindow() {
 @Composable
 fun rememberMoveToLocked(viewModel: GalleryViewModel, onDone: () -> Unit = {}): (List<Media>) -> Unit {
     val context = LocalContext.current
-    var pending by remember { mutableStateOf<Pair<List<Media>, List<Media>>?>(null) }
+    var pending by remember { mutableStateOf<List<Media>?>(null) }
     var waiting by remember { mutableStateOf<List<Media>>(emptyList()) }
     var warning by remember { mutableStateOf(false) }
     val request = rememberRequestLauncher { agreed ->
-        pending?.let { (originals, copies) -> viewModel.finishLocking(originals, copies, deleted = agreed) }
+        pending?.let { viewModel.finishLocking(it, deleted = agreed) }
         pending = null
         onDone()
     }
     val move: (List<Media>) -> Unit = { items ->
         viewModel.startLocking(items) { originals, copies ->
-            pending = originals to copies
+            pending = copies
             request(viewModel.deleteRequest(originals))
         }
     }

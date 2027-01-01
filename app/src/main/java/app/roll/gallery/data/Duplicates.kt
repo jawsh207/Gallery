@@ -84,6 +84,19 @@ fun findDuplicates(items: List<Media>, hashes: Map<Long, Long>, checksum: (Media
     return groups.sortedByDescending { group -> group.items.maxOf { it.takenAt } }
 }
 
+/**
+ * [groups] as they are once only the photos in [ids] are left: what's shown while they're worked
+ * out again after some went to the trash. A group down to one photo is no longer a group.
+ */
+fun stillThere(groups: List<DuplicateGroup>, ids: Set<Long>): List<DuplicateGroup> = groups.mapNotNull { group ->
+    val left = group.items.filter { it.id in ids }
+    when {
+        left.size < 2 -> null
+        left.size == group.items.size -> group
+        else -> group.copy(items = left, keep = if (group.keep.id in ids) group.keep else suggestKeep(left))
+    }
+}
+
 /** Which photo of a group to keep: a favorite, then the most pixels, then the biggest file, then the oldest. */
 fun suggestKeep(items: List<Media>): Media = items.sortedWith(
     compareByDescending<Media> { it.isFavorite }

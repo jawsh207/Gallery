@@ -94,7 +94,7 @@ class DescriptionIndex(context: Context) {
     /** Adds lines for photos ([lines]: id, change time, fingerprint). */
     fun append(lines: List<Triple<Long, Long, ByteArray?>>) {
         if (lines.isEmpty()) return
-        file.appendText(lines.joinToString("") { (id, modified, packed) -> formatDescriptionLine(id, modified, packed) + "\n" })
+        file.appendLines(lines.joinToString("") { (id, modified, packed) -> formatDescriptionLine(id, modified, packed) + "\n" })
     }
 
     /** Replaces the file with [entries] (id to change time and fingerprint). */

@@ -85,4 +85,18 @@ class EditsTest {
 
     private fun CropRect.rounded() = CropRect(r(left), r(top), r(right), r(bottom))
     private fun r(v: Float) = Math.round(v * 1000) / 1000f
+
+    @Test
+    fun turningIsClockwiseEvenMirrored() {
+        // A 2 x 3 picture of numbers, turned then mirrored as the editor draws it.
+        fun turn(p: List<List<Int>>) = List(p[0].size) { x -> List(p.size) { y -> p[p.size - 1 - y][x] } }
+        fun shown(turns: Int, flipped: Boolean): List<List<Int>> {
+            var p = listOf(listOf(1, 2, 3), listOf(4, 5, 6))
+            repeat(turns) { p = turn(p) }
+            return if (flipped) p.map { it.reversed() } else p
+        }
+        for (flipped in listOf(false, true)) for (turns in 0..3) {
+            assertEquals(turn(shown(turns, flipped)), shown(nextTurn(turns, flipped), flipped))
+        }
+    }
 }

@@ -1,5 +1,7 @@
 package app.roll.gallery.ui
 
+import app.roll.gallery.recognition.PhraseCache
+import kotlinx.coroutines.CoroutineScope
 import app.roll.gallery.ui.create.MakingService
 import app.roll.gallery.data.EditBackups
 import app.roll.gallery.data.fileChecksum
@@ -177,12 +179,22 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     /** The corrections made to People: tags, names, "not them" and "not a person". */
     val peopleEdits: StateFlow<PeopleEdits> = _edits
 
+    // Whether what the background work found has been read from storage yet.
+    private val indexesRead = MutableStateFlow(false)
+
+    // Everyone, and whether that's from the real faces rather than from before they were read.
+    private val peopleFound: StateFlow<Pair<List<Person>, Boolean>> =
+        combine(_faces, _edits, indexesRead) { faces, edits, read -> Triple(faces, edits, read) }
+            .debounce(300)
+            .map { (faces, edits, read) -> buildPeople(faces, edits) to read }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList<Person>() to false)
+
     /** Everyone found in the photos, worked out again whenever faces or corrections change. */
-    val people: StateFlow<List<Person>> = combine(_faces, _edits) { faces, edits -> faces to edits }
-        .debounce(300)
-        .map { (faces, edits) -> buildPeople(faces, edits) }
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val people: StateFlow<List<Person>> = peopleFound.map { it.first }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Whether [people] has been worked out yet, so someone missing from it really isn't there. */
+    val peopleReady: StateFlow<Boolean> = peopleFound.map { it.second }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** What search matches each photo against beyond its name and date: its text and its people's names. */
     val searchText: StateFlow<Map<Long, String>> = combine(_photoText, people) { text, people -> searchableText(text, people) }
@@ -232,34 +244,63 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
                 _descriptionMatches.value = words to emptySet()
                 return@launch
             }
-            val describer = textDescriber ?: runCatching { Recognizers.textDescriber(getApplication()) }.getOrNull()?.also { textDescriber = it }
-            val query = describer?.let { runCatching { it.describe(words) }.getOrNull() }
+            val query = withDescriber { it.describe(words) }
             _descriptionMatches.value = words to (query?.let { bestMatches(fingerprints, it).toSet() } ?: emptySet())
         }
     }
 
-    // Each Thing's phrases as fingerprints, worked out once with the text half of TinyCLIP.
-    private var phraseFingerprints: Map<String, FloatArray>? = null
+    private val describing = Mutex()
+    private var cleared = false
 
-    /** Photos sorted into Things (documents, pets, food...), by their description fingerprints. */
-    val things: StateFlow<Map<Thing, List<Long>>> = combine(_described, describePhotos) { described, on -> if (on) described else emptyMap() }
-        .debounce(1_000)
-        .map { described ->
-            val fingerprints = described.mapNotNull { (id, packed) -> packed?.let { id to it } }.toMap()
-            if (fingerprints.isEmpty()) return@map emptyMap()
-            val phrases = phraseFingerprints ?: run {
-                val describer = textDescriber ?: runCatching { Recognizers.textDescriber(getApplication()) }.getOrNull()?.also { textDescriber = it }
-                    ?: return@map emptyMap()
-                (Thing.entries.flatMap { it.phrases } + OTHER_PHRASES).associateWith { describer.describe(it) }.also { phraseFingerprints = it }
-            }
-            sortIntoThings(fingerprints, phrases)
-        }
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+    /**
+     * Runs [work] with the text half of TinyCLIP, loading it the first time; null if it can't be
+     * used. One at a time: a search and sorting into Things can want it at once, and would load it
+     * twice, and it mustn't be closed while it's working.
+     */
+    private suspend fun <T> withDescriber(work: (TextDescriber) -> T): T? = describing.withLock {
+        if (cleared) return null
+        val describer = textDescriber ?: runCatching { Recognizers.textDescriber(getApplication()) }.getOrNull()?.also { textDescriber = it }
+        describer?.let { runCatching { work(it) }.getOrNull() }
+    }
 
     override fun onCleared() {
-        textDescriber?.close()
+        // On its own, as waiting for a search to finish here would hold up the screen.
+        CoroutineScope(Dispatchers.Default).launch {
+            describing.withLock {
+                cleared = true
+                textDescriber?.close()
+                textDescriber = null
+            }
+        }
     }
+
+    // Each Thing's phrases as fingerprints. They only change when the app does, so they're kept in
+    // a file, and the text model (30 MB) needn't be loaded for them each time Gallery opens.
+    private var phraseFingerprints: Map<String, FloatArray>? = null
+
+    private suspend fun thingPhrases(): Map<String, FloatArray>? = phraseFingerprints ?: run {
+        val phrases = Thing.entries.flatMap { it.phrases } + OTHER_PHRASES
+        val cache = PhraseCache(getApplication())
+        val made = cache.load(phrases) ?: withDescriber { describer -> phrases.associateWith { describer.describe(it) } }?.also(cache::save)
+        made.also { phraseFingerprints = it }
+    }
+
+    private val thingsFound: StateFlow<Pair<Map<Thing, List<Long>>, Boolean>> =
+        combine(_described, describePhotos, indexesRead) { described, on, read -> (if (on) described else emptyMap()) to read }
+            .debounce(1_000)
+            .map { (described, read) ->
+                val fingerprints = described.mapNotNull { (id, packed) -> packed?.let { id to it } }.toMap()
+                val phrases = if (fingerprints.isEmpty()) null else thingPhrases()
+                (if (phrases == null) emptyMap() else sortIntoThings(fingerprints, phrases)) to read
+            }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap<Thing, List<Long>>() to false)
+
+    /** Photos sorted into Things (documents, pets, food...), by their description fingerprints. */
+    val things: StateFlow<Map<Thing, List<Long>>> = thingsFound.map { it.first }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** Whether [things] has been worked out yet. */
+    val thingsReady: StateFlow<Boolean> = thingsFound.map { it.second }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** The Collections tab's tiles, in the order chosen. */
     val collectionOrder: StateFlow<List<CollectionTile>> = settings.collectionOrder
@@ -388,8 +429,18 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     private val faceTail = faceIndex.tail()
     private val descriptionTail = descriptionIndex.tail()
 
+    // Whether a screen has wanted what the background work found. Until then it isn't read: it's
+    // tens of megabytes in a big library, and the Photos tab has no use for it.
+    private var recognitionWanted = false
+
+    /** Reads what the background work has found, the first time a screen needs it; it's kept up to date after. */
+    fun wantRecognition() {
+        if (!recognitionWanted) refreshRecognition()
+    }
+
     /** Re-reads what the background work has found (text, faces and names). */
     fun refreshRecognition() {
+        recognitionWanted = true
         refreshAsked.trySend(Unit)
     }
 
@@ -436,6 +487,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         lastDescription = null
+        indexesRead.value = true
     }
 
     init {
@@ -449,7 +501,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
             }.distinctUntilChanged().collect { (text, faces, describe, charging) ->
                 withContext(Dispatchers.IO) { RecognitionWorker.schedule(app, text, faces, describe, charging, restart = !first) }
                 first = false
-                refreshRecognition()
+                if (recognitionWanted) refreshRecognition()
             }
         }
         // Re-read the indexes as the background work saves batches and finishes, so counts,
@@ -465,7 +517,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
                 .distinctUntilChanged()
                 .conflate()
                 .collect {
-                    refreshRecognition()
+                    if (recognitionWanted) refreshRecognition()
                     delay(REFRESH_EVERY_MS)
                 }
         }
@@ -515,17 +567,21 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // What Photos last showed, by id, to notice when something has gone from it.
-    private var lastShown: Set<Long> = emptySet()
+    // Everything there last was, by id, and the folders kept out of Photos, to notice when
+    // something a widget may be showing has gone.
+    private var lastItems: Set<Long> = emptySet()
+    private var lastHidden: Set<Long> = emptySet()
 
     /**
-     * Redraws the widgets when something has left Photos (trashed, deleted, locked, or its folder
-     * turned off). They otherwise change every three hours, and would go on showing it until then.
+     * Redraws the widgets when something has gone (trashed, deleted, locked, or its folder
+     * turned off; a photo frame can show an album that's already kept out of Photos). They otherwise change every three hours, and would go on showing it until then.
      */
     private fun refreshWidgets(library: Library) {
-        val shown = library.timeline.mapTo(HashSet(library.timeline.size * 2)) { it.id }
-        val gone = lastShown.any { it !in shown }
-        lastShown = shown
+        val items = library.items.mapTo(HashSet(library.items.size * 2)) { it.id }
+        val hidden = library.albumPrefs.hidden
+        val gone = lastItems.any { it !in items } || hidden.any { it !in lastHidden }
+        lastItems = items
+        lastHidden = hidden
         if (gone) PhotoWidget.refreshAll(getApplication())
     }
 
@@ -535,7 +591,10 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     val unlocked: StateFlow<Boolean> = _unlocked
 
     init {
-        refreshLocked()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { lockedFolder.settleInterrupted() }
+            refreshLocked()
+        }
     }
 
     /** Re-reads the Locked folder's contents. */
@@ -565,27 +624,35 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
                 val failed = items.size - pairs.size
                 _messages.emit(Message(getApplication<Application>().resources.getQuantityString(R.plurals.lock_failed, failed, failed)))
             }
-            if (pairs.isNotEmpty()) onCopied(pairs.map { it.first }, pairs.map { it.second })
+            if (pairs.isNotEmpty()) {
+                unanswered = unanswered + pairs.map { it.second }
+                onCopied(pairs.map { it.first }, pairs.map { it.second })
+            }
         }
     }
 
+    // Copies in the Locked folder whose originals Android has been asked to delete.
+    private var unanswered: List<Media> = emptyList()
+
     /**
-     * Step two: if the user let Android delete the [originals] ([deleted]), the [copies] stay
+     * Ends moves into the Locked folder whose answer got lost: the screen that asked can close
+     * while Android's question is up. Called once Gallery has been in front again for a moment, by
+     * when an answer would have arrived.
+     */
+    fun settleLocking() {
+        if (unanswered.isNotEmpty()) finishLocking(unanswered, deleted = false)
+    }
+
+    /**
+     * Step two: if the user let Android delete the originals ([deleted]), the [copies] stay
      * locked; if not, they're removed again, so nothing ends up in two places. Many items are
      * asked about in several goes, and some may have been agreed to before one was refused, so a
-     * copy is only removed while its original is still there: otherwise it's the last one.
+     * copy is only removed while its original is still there (see [LockedFolder.settle]).
      */
-    fun finishLocking(originals: List<Media>, copies: List<Media>, deleted: Boolean) {
+    fun finishLocking(copies: List<Media>, deleted: Boolean) {
+        unanswered = unanswered - copies.toSet()
         viewModelScope.launch {
-            val kept = withContext(Dispatchers.IO) {
-                if (deleted) {
-                    copies
-                } else {
-                    val (gone, there) = originals.zip(copies).partition { (original, _) -> source.isGone(original) }
-                    there.forEach { (_, copy) -> lockedFolder.delete(copy) }
-                    gone.map { it.second }
-                }
-            }
+            val kept = withContext(Dispatchers.IO) { lockedFolder.settle(copies, deleted) }
             refreshLocked()
             if (kept.isNotEmpty()) {
                 _messages.emit(
@@ -746,7 +813,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
                     hashPhoto(resolver, photo)?.also { synchronized(hashCache) { hashCache[photo.id] = photo.modifiedAt to it } }
                 }
                 if (hash != null) hashes[photo.id] = hash
-                if (index % 25 == 0) _duplicates.value = DuplicateScan(index, photos.size, null)
+                if (index % 25 == 0) _duplicates.value = DuplicateScan(index, photos.size, _duplicates.value?.groups)
             }
             _duplicates.value = DuplicateScan(photos.size, photos.size, findDuplicates(photos, hashes) { fileChecksum(resolver, it) { ensureActive() } })
         }
@@ -905,7 +972,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-/** Where the duplicate finder is up to: [done] of [total] photos, and the [groups] once finished. */
+/** Where the duplicate finder is up to: [done] of [total] photos, and the [groups] found, from the time before while it looks again. */
 data class DuplicateScan(val done: Int, val total: Int, val groups: List<DuplicateGroup>?)
 
 /** How often what the background work finds is taken in while it's running, in milliseconds. */

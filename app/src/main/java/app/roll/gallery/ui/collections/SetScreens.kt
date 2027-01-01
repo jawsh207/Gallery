@@ -1,5 +1,9 @@
 package app.roll.gallery.ui.collections
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -97,6 +101,14 @@ fun SetScreen(
     onOpen: (Media) -> Unit,
 ) {
     val things by viewModel.things.collectAsStateWithLifecycle()
+    val thingsReady by viewModel.thingsReady.collectAsStateWithLifecycle()
+    if (set is MediaSet.Thing) {
+        LaunchedEffect(Unit) { viewModel.wantRecognition() }
+        if (!thingsReady) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+            return
+        }
+    }
     val items = remember(library, set, things) {
         library.itemsIn(set, thingPhotos = { name -> things.entries.firstOrNull { it.key.name == name }?.value.orEmpty() })
     }

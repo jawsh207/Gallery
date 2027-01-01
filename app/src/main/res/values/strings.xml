@@ -31,6 +31,8 @@
     <string name="clear_selection">Clear selection</string>
 
     <!-- Actions -->
+    <string name="too_many_to_share">Up to <xliff:g id="most" example="500">%1$d</xliff:g> can be shared at a time</string>
+    <string name="video_cant_play">This video can\'t be played on this phone</string>
     <string name="share">Share</string>
     <string name="favorite">Favorite</string>
     <string name="unfavorite">Unfavorite</string>
@@ -166,7 +168,6 @@
 
     <!-- Duplicates -->
     <string name="duplicates">Duplicates</string>
-    <string name="duplicates_summary">Find copies and near-identical shots to free up space</string>
     <string name="duplicates_scanning">Looking through <xliff:g id="done" example="120">%1$d</xliff:g> of <xliff:g id="total" example="3000">%2$d</xliff:g> photos…</string>
     <string name="duplicates_none_title">No duplicates</string>
     <string name="duplicates_none_body">Copies of the same photo and near-identical shots taken moments apart will show up here.</string>
@@ -217,7 +218,6 @@
 
     <!-- Locked folder -->
     <string name="locked_folder">Locked folder</string>
-    <string name="locked_summary">Photos hidden behind your screen lock</string>
     <string name="locked_move_in">Move to Locked folder</string>
     <string name="locked_move_out">Move out</string>
     <string name="locked_unlock">Unlock</string>

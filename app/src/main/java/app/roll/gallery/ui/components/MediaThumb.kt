@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.components
 
+import androidx.compose.runtime.remember
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,7 +59,13 @@ fun MediaThumb(
 ) {
     val inset by animateDpAsState(if (selected) 10.dp else 0.dp, label = "inset")
     val corner by animateDpAsState(if (selected) 14.dp else 0.dp, label = "corner")
-    val description = stringResource(if (media.isVideo) R.string.video else R.string.photo)
+    val kind = stringResource(if (media.isVideo) R.string.video else R.string.photo)
+    val locale = currentLocale()
+    // With when it was taken, so a screen reader can tell one from the next.
+    val description = remember(kind, media.takenAt, locale) {
+        val (date, time) = takenAtText(media.takenAt, locale)
+        "$kind, $date, $time"
+    }
     Box(
         modifier
             .aspectRatio(1f)

@@ -85,6 +85,12 @@ data class Edits(
             adjustments == Adjustments() && markup.isEmpty()
 }
 
+/**
+ * [Edits.quarterTurns] after turning what's shown a quarter clockwise. Mirroring is done after
+ * turning, and in a mirror clockwise is anticlockwise, so a mirrored photo is turned back instead.
+ */
+fun nextTurn(quarterTurns: Int, flipped: Boolean): Int = (quarterTurns + if (flipped) 3 else 1) % 4
+
 /** How far the straighten slider goes either way, in degrees. */
 const val MAX_STRAIGHTEN = 45f
 

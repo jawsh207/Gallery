@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.editor
 
+import app.roll.gallery.ui.viewer.SystemBarsVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.Player
@@ -119,6 +120,7 @@ fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> 
     }
 
     val leave: () -> Unit = { if (edits.isUnchanged) onClose() else confirmLeave = true }
+    SystemBarsVisible(true)
     BackHandler(enabled = making == null, onBack = leave)
     BackHandler(enabled = making != null) { viewModel.cancelMaking() }
 
@@ -153,6 +155,7 @@ fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> 
                         val h = if (sideways) maxWidth else maxHeight
                         AndroidView(
                             factory = { TextureView(it).also { view -> player.setVideoTextureView(view) } },
+                            update = { it.keepScreenOn = playing },
                             modifier = Modifier
                                 .size(w, h)
                                 .graphicsLayer { rotationZ = 90f * turns },

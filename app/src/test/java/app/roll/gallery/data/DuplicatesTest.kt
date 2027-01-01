@@ -72,4 +72,16 @@ class DuplicatesTest {
         val c = testMedia(3).copy(sizeBytes = 1)
         assertEquals(emptyList<DuplicateGroup>(), findDuplicates(listOf(a, b, c), mapOf(1L to 0L, 2L to 0L)) { "same" })
     }
+
+    @Test
+    fun groupsShrinkAsPhotosGo() {
+        val photos = List(3) { testMedia(it + 1L) }
+        val group = DuplicateGroup(DuplicateKind.Similar, photos, keep = photos[0])
+        assertEquals(listOf(group), stillThere(listOf(group), setOf(1, 2, 3)))
+        // The suggested one went instead: another is suggested.
+        val left = stillThere(listOf(group), setOf(2, 3)).single()
+        assertEquals(listOf(2L, 3L), left.items.map { it.id })
+        assertEquals(true, left.keep in left.items)
+        assertEquals(emptyList<DuplicateGroup>(), stillThere(listOf(group), setOf(1)))
+    }
 }

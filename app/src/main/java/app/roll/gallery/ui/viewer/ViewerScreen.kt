@@ -1,5 +1,10 @@
 package app.roll.gallery.ui.viewer
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material3.LoadingIndicator
+import app.roll.gallery.recognition.findPerson
+import app.roll.gallery.data.isDescriptionQuery
 import android.app.Activity
 import android.app.WallpaperManager
 import androidx.compose.material.icons.outlined.Delete
@@ -140,10 +145,30 @@ fun ViewerScreen(
         library.itemsIn(
             set, words, locale,
             photoText = { photoText[it] },
-            personPhotos = { key -> people.firstOrNull { it.key == key }?.photoIds.orEmpty() },
+            personPhotos = { key -> findPerson(people, key)?.photoIds.orEmpty() },
             thingPhotos = { name -> things.entries.firstOrNull { it.key.name == name }?.value.orEmpty() },
             descriptionMatches = { q -> if (descriptionMatches.first == q.trim()) descriptionMatches.second else emptySet() },
         )
+    }
+    // What a person, a Thing or a search holds comes from what was found in the photos, which is
+    // still being read when Android brings the app back to this screen after stopping it.
+    val peopleReady by viewModel.peopleReady.collectAsStateWithLifecycle()
+    val thingsReady by viewModel.thingsReady.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.wantRecognition() }
+    if (set is MediaSet.Search) {
+        LaunchedEffect(set.query, peopleReady) {
+            if (peopleReady) viewModel.searchDescriptions(set.query, isDescriptionQuery(set.query, words, locale))
+        }
+    }
+    val ready = when (set) {
+        is MediaSet.Person -> peopleReady
+        is MediaSet.Thing -> thingsReady
+        is MediaSet.Search -> peopleReady && descriptionMatches.first == set.query.trim()
+        else -> true
+    }
+    if (!ready) {
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) { LoadingIndicator() }
+        return
     }
     if (items.isEmpty()) {
         // The last item was trashed or deleted.
@@ -470,23 +495,27 @@ internal fun BottomControls(actions: List<BarAction>) {
 
 /**
  * Shows or hides Android's status and navigation bars with the viewer's controls (a swipe from
- * the edge brings them back briefly), with light icons over the black. Everything is put back
- * when the viewer closes.
+ * the edge brings them back briefly), with light icons over the black, for the viewer and the
+ * editors. Everything is put back when they close.
  */
 @Composable
 internal fun SystemBarsVisible(visible: Boolean) {
     val view = LocalView.current
     val window = (LocalContext.current as? Activity)?.window ?: return
     val controller = remember(window, view) { WindowCompat.getInsetsController(window, view) }
-    DisposableEffect(controller) {
-        val lightBefore = controller.isAppearanceLightStatusBars
+    val dark = isSystemInDarkTheme()
+    val darkNow by rememberUpdatedState(dark)
+    // Again when light or dark mode changes, as the activity then sets the bars to match.
+    LaunchedEffect(controller, dark) {
         controller.isAppearanceLightStatusBars = false
         controller.isAppearanceLightNavigationBars = false
+    }
+    DisposableEffect(controller) {
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         onDispose {
             controller.show(WindowInsetsCompat.Type.systemBars())
-            controller.isAppearanceLightStatusBars = lightBefore
-            controller.isAppearanceLightNavigationBars = lightBefore
+            controller.isAppearanceLightStatusBars = !darkNow
+            controller.isAppearanceLightNavigationBars = !darkNow
         }
     }
     LaunchedEffect(controller, visible) {

@@ -1,5 +1,7 @@
 package app.roll.gallery.data
 
+import androidx.exifinterface.media.ExifInterface
+import java.io.File
 import android.content.Context
 import android.content.ContentResolver
 import android.content.ContentValues
@@ -76,27 +78,36 @@ fun exifDateTime(millis: Long, zone: ZoneId): Pair<String, String> {
  * Changes when [media] was taken to [millis]: written into the photo's own date fields where
  * its format allows (JPEG, PNG and WebP), so it moves with the file, and into the media store
  * for every kind. Needs write access to the file (a write request, or Media management).
- * Writing the date rewrites the whole photo, so it's only done when Android gives Gallery all of
- * it: otherwise the location would be lost. Returns true if the new date was taken.
+ * Writing the date rewrites the whole photo, so it's done on a copy that then replaces the
+ * original safely (see [EditBackups]), and only when Android gives Gallery all of it: otherwise
+ * the location would be lost. Returns true if the new date was taken.
  */
 fun Context.setTakenAt(media: Media, millis: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean {
     if (!media.isVideo && media.mimeType in setOf("image/jpeg", "image/png", "image/webp")) {
-        val whole = wholeUri(media) ?: return false
+        if (wholeUri(media) == null) return false
+        val copy = File(File(cacheDir, "saving").apply { mkdirs() }, "date-${System.nanoTime()}")
+        // If the date can't be written into this photo, the media store still takes it below.
         runCatching {
-            contentResolver.openFileDescriptor(whole, "rw")?.use { fd ->
-                val exif = androidx.exifinterface.media.ExifInterface(fd.fileDescriptor)
-                val (date, offset) = exifDateTime(millis, zone)
-                for (tag in listOf(
-                    androidx.exifinterface.media.ExifInterface.TAG_DATETIME_ORIGINAL,
-                    androidx.exifinterface.media.ExifInterface.TAG_DATETIME_DIGITIZED,
-                    androidx.exifinterface.media.ExifInterface.TAG_DATETIME,
-                )) exif.setAttribute(tag, date)
-                exif.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_OFFSET_TIME_ORIGINAL, offset)
-                exif.saveAttributes()
-            }
+            openOriginal(media).use { input -> copy.writeSynced { input.copyTo(it) } }
+            val size = copy.inputStream().use { pictureSize(it) }
+            writeDate(copy, millis, zone)
+            check(copy.inputStream().use { pictureSize(it) } == size) { "the photo doesn't read back" }
+            EditBackups(this).replace(media, copy)
         }
+        copy.delete()
     }
     return runCatching {
         contentResolver.update(media.uri, ContentValues().apply { put(MediaColumns.DATE_TAKEN, millis) }, null, null) == 1
     }.getOrDefault(false)
+}
+
+/** Sets when the photo in [file] was taken, in its own date fields. */
+private fun writeDate(file: File, millis: Long, zone: ZoneId) {
+    val exif = ExifInterface(file)
+    val (date, offset) = exifDateTime(millis, zone)
+    for (tag in listOf(ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED, ExifInterface.TAG_DATETIME)) {
+        exif.setAttribute(tag, date)
+    }
+    exif.setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, offset)
+    exif.saveAttributes()
 }

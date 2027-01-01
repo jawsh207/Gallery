@@ -1,5 +1,8 @@
 package app.roll.gallery.ui.viewer
 
+import androidx.media3.common.PlaybackException
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import android.view.SurfaceView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -129,7 +132,7 @@ fun PhotoPage(
  * One video. While it's the page on screen ([active]) it plays, with a play/pause button and a
  * seek bar that show and hide with the rest of the viewer's controls ([controlsVisible]).
  * The player is released as soon as the page is swiped away, and pauses when the app leaves
- * the screen. Until the first frame is drawn, the thumbnail covers the video surface.
+ * the screen, which stays on while it plays. One the phone can't play says so. Until the first frame is drawn, the thumbnail covers the video surface.
  */
 @Composable
 fun VideoPage(media: Media, active: Boolean, controlsVisible: Boolean, gestures: Modifier) {
@@ -152,6 +155,7 @@ fun VideoPage(media: Media, active: Boolean, controlsVisible: Boolean, gestures:
 
     var playing by remember(player) { mutableStateOf(false) }
     var ended by remember(player) { mutableStateOf(false) }
+    var failed by remember(player) { mutableStateOf(false) }
     var firstFrame by remember(player) { mutableStateOf(false) }
     var position by remember(player) { mutableLongStateOf(0L) }
     var duration by remember(player) { mutableLongStateOf(media.durationMs) }
@@ -180,6 +184,10 @@ fun VideoPage(media: Media, active: Boolean, controlsVisible: Boolean, gestures:
             override fun onRenderedFirstFrame() {
                 firstFrame = true
             }
+
+            override fun onPlayerError(error: PlaybackException) {
+                failed = true
+            }
         }
         player?.addListener(listener)
         onDispose { player?.removeListener(listener) }
@@ -207,6 +215,8 @@ fun VideoPage(media: Media, active: Boolean, controlsVisible: Boolean, gestures:
                 key(player) {
                     AndroidView(
                         factory = { SurfaceView(it).also { view -> player.setVideoSurfaceView(view) } },
+                        // The screen stays on while it plays, and can turn off once it's paused.
+                        update = { it.keepScreenOn = playing },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -220,7 +230,13 @@ fun VideoPage(media: Media, active: Boolean, controlsVisible: Boolean, gestures:
                 )
             }
         }
-        if (player != null && controlsVisible) {
+        if (failed) {
+            Text(
+                stringResource(R.string.video_cant_play),
+                color = Color.White,
+                modifier = Modifier.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        } else if (player != null && controlsVisible) {
             FilledTonalIconButton(
                 onClick = {
                     when {

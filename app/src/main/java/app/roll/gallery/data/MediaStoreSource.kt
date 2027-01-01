@@ -92,15 +92,6 @@ class MediaStoreSource(private val resolver: ContentResolver) {
         return Library(items = sorted.filter { !it.isTrashed }, trash = sorted.filter { it.isTrashed })
     }
 
-    /**
-     * Whether [media]'s file is definitely gone from the media store; false when it's there or
-     * that can't be told.
-     */
-    fun isGone(media: Media): Boolean = runCatching {
-        val args = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE) }
-        resolver.query(media.uri, arrayOf(BaseColumns._ID), args, null)?.use { it.count == 0 } == true
-    }.getOrDefault(false)
-
     /** A request to favorite or unfavorite [items]. */
     fun favoriteRequest(items: List<Media>, favorite: Boolean): IntentSender =
         MediaStore.createFavoriteRequest(resolver, items.map { it.uri }, favorite).intentSender

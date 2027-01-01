@@ -1,5 +1,6 @@
 package app.roll.gallery.intents
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import app.roll.gallery.MainActivity
@@ -41,3 +42,15 @@ fun screenToOpen(intent: Intent?): Screen? {
     val showsLocked = (screen is Screen.Viewer && screen.set == MediaSet.Locked) || (screen is Screen.Grid && screen.set == MediaSet.Locked)
     return screen.takeUnless { showsLocked }
 }
+
+/**
+ * What tapping one of Gallery's notifications does: brings the app back just as it was left, the
+ * way its icon does, or opens it if it's closed.
+ */
+fun backToGallery(context: Context): PendingIntent = PendingIntent.getActivity(
+    context, 0,
+    Intent(context, MainActivity::class.java)
+        .setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
+    PendingIntent.FLAG_IMMUTABLE,
+)

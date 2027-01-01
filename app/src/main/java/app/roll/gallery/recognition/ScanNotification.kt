@@ -1,14 +1,12 @@
 package app.roll.gallery.recognition
 
+import app.roll.gallery.intents.backToGallery
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ServiceInfo
 import androidx.work.ForegroundInfo
-import app.roll.gallery.MainActivity
 import app.roll.gallery.R
 
 /**
@@ -41,17 +39,12 @@ class ScanNotification(private val context: Context, private val total: Int) {
     }
 
     private fun build(done: Int): Notification {
-        val open = PendingIntent.getActivity(
-            context, 0,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
         return Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(context.getString(R.string.scan_title))
             .setContentText(context.getString(R.string.scan_progress, done, total))
             .setProgress(total, done, false)
-            .setContentIntent(open)
+            .setContentIntent(backToGallery(context))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)

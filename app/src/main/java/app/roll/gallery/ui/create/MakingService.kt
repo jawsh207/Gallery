@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.create
 
+import app.roll.gallery.intents.backToGallery
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -68,6 +69,7 @@ class MakingService : Service() {
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(context.getString(R.string.making))
                 .setProgress(100, (progress * 100).roundToInt(), false)
+                .setContentIntent(backToGallery(context))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)

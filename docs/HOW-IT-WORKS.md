@@ -119,7 +119,8 @@ sorts photos into Things on the Collections tab: Documents, Receipts, Selfies, P
 Landscapes, Flowers and Cars. Each Thing is described by a few phrases; a photo goes into the
 Thing whose phrase it's most like, as long as it's close enough and not closer to a phrase for
 something else (people, rooms, buildings, streets, screenshots), which keeps near misses out.
-They're worked out again a moment after more photos are fingerprinted, and appear once there are
+The phrases' own fingerprints are kept in the app's cache, so the text model isn't loaded just for
+them. Things are worked out again a moment after more photos are fingerprinted, and appear once there are
 photos for them. Turning off Search by description turns Things off too.
 
 **Copy text.** When text was read in a photo, the viewer's menu has Text in
@@ -230,7 +231,7 @@ it jumps through the library and shows the month you're at.
 to select everything from the first to the one under your finger; drag back to unselect. Near
 the top or bottom edge, the grid scrolls by itself. Starting on an already selected photo
 unselects instead. Once selecting, a tap adds or removes a single photo, and a circle next to
-each date selects or unselects that whole day. The bottom bar then offers Share, Favorite (or
+each date selects or unselects that whole day. Up to 500 can be shared at a time. The bottom bar then offers Share, Favorite (or
 Unfavorite, when everything selected already is), Add to album and Trash.
 
 **The viewer.** Swipe sideways between photos of the set you opened it from: the whole library,
@@ -287,7 +288,8 @@ saving carries on, with a notification (the same goes for videos made in Create)
 Transformer.
 
 **Videos.** The video on screen plays by itself, with a play/pause button and seek bar that
-come and go with the other controls. It pauses when you leave the app and stops when you swipe
+come and go with the other controls. The screen stays on while it plays, and a video the phone
+can't play says so. It pauses when you leave the app and stops when you swipe
 to another item.
 
 **Motion photos.** Some cameras save a second or two of video inside the photo file. When such
@@ -353,7 +355,8 @@ them back out.
 
 **Editing the date.** "Edit date & time" in the viewer's menu picks a new date, then a new time,
 then asks Android for permission to change the file (unless Media management is on). For JPEG,
-PNG and WebP photos the new date is written into the photo itself, so it travels with the file;
+PNG and WebP photos the new date is written into the photo itself (on a copy that then replaces
+it, with the original kept safe meanwhile, as for edits), so it travels with the file;
 for other photos and videos only Android's media store is changed.
 
 **Making albums, moving and copying.** "Add to album" (for a selection, or from the viewer's
@@ -376,14 +379,16 @@ contents are **copies**, wherever they are. Photos taken
 within two minutes of each other with close fingerprints are **similar shots** (bursts and
 retakes). In each group, the suggested keeper is a favorite if there is one, otherwise the one
 with the most pixels, then the biggest file, then the oldest; everything else is ticked. Tap
-photos to change what's ticked, then move the ticked ones to the trash. Fingerprints are kept
+photos to change what's ticked, then move the ticked ones to the trash. When the library changes it
+looks again, and what you ticked or unticked stays as you left it. Fingerprints are kept
 in memory while the app is open, so a second look only reads new or changed photos; nothing is
 saved.
 
 **Locked folder.** On the Collections tab. "Move to Locked folder" (in a photo's menu, or the
 menu at the top while selecting) copies the items into Gallery's own private storage, then asks
 Android to delete the originals (no question if Media management is on); if you say no, the
-copies are removed, so nothing is ever in both places. The copies keep where each photo was taken;
+copies are removed, so nothing is ever in both places. If the app is closed while Android is asking, it checks the next time it opens, and removes
+a copy only if its original is still there. The copies keep where each photo was taken;
 if Gallery isn't allowed to read that, it asks for it, and if refused checks with you before locking
 without it. Locked items are hidden from the Photos
 tab, albums, search and every other app. Opening the folder asks for your screen lock
@@ -483,9 +488,10 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 | Sizing images for the models, finding text boxes, turning scores into characters | `recognition/OcrMath.kt` |
 | The file of text read in photos | `recognition/TextIndex.kt` |
 | Looking at photos in the background (text, faces and descriptions), and scheduling it | `recognition/RecognitionWorker.kt` |
-| Reading only what's new in the files of text, faces and descriptions | `recognition/IndexTail.kt` |
+| Adding to the files of text, faces and descriptions, and reading only what's new in them | `recognition/IndexTail.kt` |
 | Keeping the app going while a video is made or saved, and its notification | `ui/create/MakingService.kt` |
 | Today's date, changing at midnight while the app is open | `ui/components/Today.kt` |
+| Keeping the fingerprints of the Things' phrases | `recognition/PhraseCache.kt` |
 | The notification shown while photos are being looked at | `recognition/ScanNotification.kt` |
 | Asking once to show that notification | `ui/components/AskForNotifications.kt` |
 | Dates from file names, keeping dates on files Gallery writes, and changing a photo's date | `data/FileDates.kt` |
@@ -512,7 +518,7 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 | Drawing the widgets, reading the library for them, and what their taps open | `widgets/PhotoWidget.kt`, `MemoriesWidget.kt`, `PhotoFrameWidget.kt` |
 | The widgets' sizes, update period and layout | `res/xml/memories_widget_info.xml`, `res/xml/photo_frame_widget_info.xml`, `res/layout/widget_photo.xml` |
 | The shortcuts on Gallery's icon | `Shortcuts.kt` |
-| Opening a screen from a widget or shortcut | `intents/OpenScreen.kt`, `ui/GalleryApp.kt` |
+| Opening a screen from a widget or shortcut, and what tapping a notification does | `intents/OpenScreen.kt`, `ui/GalleryApp.kt` |
 | Publishing on Zapstore, by hand from the Actions tab: the store listing, the publish and claim workflows, and the added file and patch they build into Zapstore's publishing tool | `zapstore.yaml`, `.github/workflows/zapstore-publish.yml`, `.github/workflows/zapstore-claim.yml`, `.github/zapstore/ci_proof_signer.go`, `.github/zapstore/zsp-signer.patch` |
 | Store screenshots, taken by hand from the Actions tab: builds the app, walks through its screens on an emulator with pictures drawn for it, and pushes them to the `screenshots` branch; the chosen ones are kept for the README and the Zapstore listing | `.github/workflows/screenshots.yml`, `scripts/screenshots.sh`, `scripts/sample_photos.py`, `fastlane/metadata/android/en-US/images/phoneScreenshots/` |
 

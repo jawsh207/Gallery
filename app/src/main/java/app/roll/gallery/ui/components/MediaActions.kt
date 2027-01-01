@@ -1,5 +1,7 @@
 package app.roll.gallery.ui.components
 
+import android.widget.Toast
+import app.roll.gallery.R
 import android.app.Activity
 import android.content.ClipData
 import android.content.Context
@@ -77,9 +79,10 @@ fun rememberTrash(viewModel: GalleryViewModel, onDone: () -> Unit = {}): (List<M
 /**
  * Opens Android's share sheet for [items]. The receiving app gets read access to just these
  * files, through the grant flag and clip data (the share sheet's preview needs the clip data).
+ * More than [MAX_HANDED_OVER] are refused with a message.
  */
 fun Context.shareMedia(items: List<Media>) {
-    if (items.isEmpty()) return
+    if (items.isEmpty() || isTooMany(items.size)) return
     val uris = ArrayList(items.map { it.uri })
     val intent = if (uris.size == 1) {
         Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
@@ -90,4 +93,17 @@ fun Context.shareMedia(items: List<Media>) {
     intent.clipData = ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     startActivity(Intent.createChooser(intent, null))
+}
+
+/**
+ * The most items handed to another app at once. Their addresses all travel in one message between
+ * apps, and Android closes an app that sends one too big.
+ */
+const val MAX_HANDED_OVER = 500
+
+/** Whether [count] is more than can be handed over ([MAX_HANDED_OVER]); says so if it is. */
+fun Context.isTooMany(count: Int): Boolean {
+    if (count <= MAX_HANDED_OVER) return false
+    Toast.makeText(this, getString(R.string.too_many_to_share, MAX_HANDED_OVER), Toast.LENGTH_LONG).show()
+    return true
 }

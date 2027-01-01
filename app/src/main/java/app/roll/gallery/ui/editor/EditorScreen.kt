@@ -1,5 +1,8 @@
 package app.roll.gallery.ui.editor
 
+import app.roll.gallery.data.nextTurn
+import androidx.compose.ui.input.pointer.PointerEventPass
+import app.roll.gallery.ui.viewer.SystemBarsVisible
 import android.net.Uri
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -246,13 +249,21 @@ fun EditorScreen(
     val handedOver = media.externalUri != null
     val replaceable by produceState(false, media.id) { value = viewModel.canReplace(media) }
     val overwrite = replaceable && (!handedOver || canWriteHandedOver)
-    val leave: () -> Unit = { if (edits.isUnchanged) onClose() else confirmLeave = true }
+    // Not while saving: it goes on to the end, so leaving then couldn't discard anything.
+    val leave: () -> Unit = {
+        when {
+            saving -> Unit
+            edits.isUnchanged -> onClose()
+            else -> confirmLeave = true
+        }
+    }
+    SystemBarsVisible(true)
     BackHandler(onBack = leave)
 
     GalleryTheme(darkTheme = true) {
         Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = leave) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel), tint = Color.White) }
+                IconButton(onClick = leave, enabled = !saving) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel), tint = Color.White) }
                 Spacer(Modifier.weight(1f))
                 Box {
                     Button(
@@ -323,9 +334,6 @@ fun EditorScreen(
                             },
                     )
                 }
-                if (saving) {
-                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) { LoadingIndicator() }
-                }
             }
 
             Box(Modifier.fillMaxWidth().height(176.dp), contentAlignment = Alignment.Center) {
@@ -336,7 +344,7 @@ fun EditorScreen(
                         onStraighten = { edits = edits.copy(straighten = it) },
                         onTurn = {
                             // The photo's sides swap, so the crop starts again from the chosen shape.
-                            turnTo({ now, image -> now.copy(crop = cropFor(now.aspect, image)) }, (edits.quarterTurns + 1) % 4, edits.flipped)
+                            turnTo({ now, image -> now.copy(crop = cropFor(now.aspect, image)) }, nextTurn(edits.quarterTurns, edits.flipped), edits.flipped)
                         },
                         onFlip = {
                             turnTo({ now, _ ->
@@ -404,6 +412,18 @@ fun EditorScreen(
             }
         }
 
+        if (saving) {
+            // Over everything, and taking every touch, so nothing changes under the save.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+                    },
+                contentAlignment = Alignment.Center,
+            ) { LoadingIndicator() }
+        }
         if (confirmLeave) {
             AlertDialog(
                 onDismissRequest = { confirmLeave = false },

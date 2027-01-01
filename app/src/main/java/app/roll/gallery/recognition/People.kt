@@ -65,6 +65,14 @@ fun buildPeople(faces: Map<Long, FaceEntry>, edits: PeopleEdits = PeopleEdits(),
     return people.sortedWith(compareBy<Person> { it.name == null }.thenByDescending { it.photoIds.size })
 }
 
+/**
+ * The person [key] names in [people]. Someone only grouped automatically goes by their first
+ * face, which changes as more of their photos are looked at, so a key also finds whoever that
+ * face belongs to now.
+ */
+fun findPerson(people: List<Person>, key: String): Person? =
+    people.firstOrNull { it.key == key } ?: people.firstOrNull { key in it.faceKeys }
+
 /** What became of one face in a photo, for tagging the faces in a photo one by one. */
 sealed interface FaceState {
     /** Grouped with [person]; [tagged] if someone tagged it so. */

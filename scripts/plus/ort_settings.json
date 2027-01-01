@@ -6,6 +6,7 @@
     "--enable_lto",
     "--android",
     "--parallel",
+    "--cmake_extra_defines=ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
     "--cmake_generator=Ninja",
     "--build_java",
     "--build_shared_lib",
