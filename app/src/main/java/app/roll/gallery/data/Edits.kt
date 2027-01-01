@@ -33,15 +33,27 @@ data class Adjustments(
 
 /**
  * A drawing on the photo, in Markup: a [Stroke] of the pen or highlighter, or a [Label] of text.
- * Positions are fractions of the finished (cropped) photo, 0 to 1 across and down, and sizes
- * fractions of its shorter side, so marks land in the same place at any size.
+ * Positions are fractions of the photo as it was before editing, 0 to 1 across and down, and sizes
+ * fractions of its shorter side. So marks stay on what they were drawn on (a face or an address
+ * covered up, say) however the photo is cropped or turned afterwards, and at any size.
  */
 sealed interface Mark {
     /** A freehand line through [points] (x, y pairs), [width] wide; [highlighter] draws see-through and broad. */
     data class Stroke(val points: List<Float>, val color: Int, val width: Float, val highlighter: Boolean) : Mark
 
-    /** [text] with its top left at ([x], [y]), [size] high. */
-    data class Label(val x: Float, val y: Float, val text: String, val color: Int, val size: Float) : Mark
+    /**
+     * [text] with its top left at ([x], [y]), [size] high, running at [angle] degrees clockwise
+     * from across the photo; [mirrored] when it was written on the photo's mirror image.
+     */
+    data class Label(
+        val x: Float,
+        val y: Float,
+        val text: String,
+        val color: Int,
+        val size: Float,
+        val angle: Float = 0f,
+        val mirrored: Boolean = false,
+    ) : Mark
 }
 
 /**

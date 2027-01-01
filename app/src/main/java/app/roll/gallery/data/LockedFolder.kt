@@ -35,8 +35,10 @@ class LockedFolder(private val context: Context) {
     /**
      * Copies [media] into the folder and returns it as it now is there, or null if the copy
      * failed. It counts as half moved, with the original's address in its note, until [settle]
-     * hears whether the original was deleted. The copy is whole, location included, if Android allows it (see [openOriginal]), and
-     * safely on the storage before this returns, since the original is deleted next. The original isn't touched; the caller deletes it once the copy is safe.
+     * hears whether the original was deleted. The copy is whole, location included, if Android
+     * allows it (see [openOriginal]), and safely on the storage before this returns, since the
+     * original is deleted next. The original isn't touched; the caller deletes it once the copy
+     * is safe.
      */
     fun add(media: Media): Media? {
         dir.mkdirs()
@@ -80,15 +82,17 @@ class LockedFolder(private val context: Context) {
         val note = File(dir, "${copy.id}.json")
         val kept = runCatching { settle(note, deleted) }.getOrDefault(true)
         moving -= copy.id
-        kept
+        // Never said to be locked without looking: this is the only copy by now.
+        kept && has(copy)
     }
 
     /**
-     * Ends moves that were cut short, when the app was stopped while Android was asking. Moves
-     * still going on in this process are left alone. Not to be called while Android may still be
-     * asking about one.
+     * Ends moves that were cut short, when the app was stopped while Android was asking, and
+     * clears away files left by ones stopped while still copying. Moves still going on in this
+     * process are left alone. Not to be called while Android may still be asking about one.
      */
     fun settleInterrupted() {
+        unfinishedCopies(dir.list().orEmpty().toList(), synchronized(moving) { moving.toSet() }).forEach { File(dir, it).delete() }
         for (note in dir.listFiles { file -> file.name.endsWith(".json") }.orEmpty()) {
             if (note.nameWithoutExtension.toLongOrNull() in moving) continue
             runCatching { settle(note, deleted = false) }
@@ -129,6 +133,9 @@ class LockedFolder(private val context: Context) {
         }
     }.getOrNull()
 
+    /** Whether [copy]'s file really is in the folder. */
+    fun has(copy: Media): Boolean = (copy.externalUri?.path?.let(::File)?.length() ?: 0) > 0
+
     /** Deletes [media] from the folder for good. */
     fun delete(media: Media) {
         val file = media.externalUri?.path?.let(::File) ?: return
@@ -138,8 +145,9 @@ class LockedFolder(private val context: Context) {
 
     /**
      * Puts [media] back among the phone's photos, in the folder it came from when Android
-     * allows (otherwise in Pictures), then removes it from the Locked folder. Returns whether
-     * it worked; on failure it stays locked.
+     * allows (otherwise in Pictures), then removes it from the Locked folder. The locked file is
+     * the only one there is, so it's only removed once the new one is all there and really on the
+     * storage. Returns whether it worked; on failure it stays locked.
      */
     fun restore(media: Media): Boolean = runCatching {
         val file = requireNotNull(media.externalUri?.path?.let(::File))
@@ -157,9 +165,8 @@ class LockedFolder(private val context: Context) {
         }
         val target: Uri = requireNotNull(resolver.insert(collection, values))
         try {
-            file.inputStream().use { input ->
-                resolver.openOutputStream(target).use { output -> input.copyTo(requireNotNull(output)) }
-            }
+            resolver.writeFile(target, file)
+            check(resolver.openFileDescriptor(target, "r")?.use { it.statSize } == file.length()) { "the new file isn't whole" }
             resolver.publish(target, media.takenAt)
         } catch (e: Exception) {
             resolver.delete(target, null, null)
@@ -203,6 +210,19 @@ class LockedFolder(private val context: Context) {
 
         /** Items being moved in by this process, by id. */
         val moving: MutableSet<Long> = Collections.synchronizedSet(HashSet())
+    }
+}
+
+/**
+ * Which of the file [names] in the Locked folder were left by a copy that was stopped part way:
+ * the note is written last, so they have none. Their originals were never touched. Items still
+ * being copied in ([moving], by id) are left out, as is anything that isn't named like an item.
+ */
+fun unfinishedCopies(names: List<String>, moving: Set<Long>): List<String> {
+    val noted = names.filter { it.endsWith(".json") }.mapTo(HashSet()) { it.removeSuffix(".json") }
+    return names.filter { name ->
+        val id = name.substringBefore('.')
+        !name.endsWith(".json") && !name.endsWith(".json.new") && id.toLongOrNull().let { it != null && it !in moving } && id !in noted
     }
 }
 

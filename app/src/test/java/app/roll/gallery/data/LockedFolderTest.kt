@@ -16,4 +16,10 @@ class LockedFolderTest {
         assertEquals("Pictures/", restorePath("Movies/", isVideo = false))
         assertEquals("Pictures/", restorePath("", isVideo = false))
     }
+
+    @Test
+    fun onlyCopiesWithoutANoteAreUnfinished() {
+        val names = listOf("1.jpg", "1.json", "2.mp4", "3.jpg", "4.jpg", "4.json", "4.json.new", "5.json", "other.txt")
+        assertEquals(listOf("2.mp4"), unfinishedCopies(names, moving = setOf(3L)))
+    }
 }

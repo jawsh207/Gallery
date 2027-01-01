@@ -1,5 +1,14 @@
 package app.roll.gallery.ui
 
+import kotlinx.coroutines.CompletableJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
+import app.roll.gallery.ui.locked.LockQuestions
+import android.os.Process
+import android.os.SystemClock
+import app.roll.gallery.data.PendingLocks
+import app.roll.gallery.data.Replacing
+import app.roll.gallery.data.clearLeftovers
 import app.roll.gallery.recognition.PhraseCache
 import kotlinx.coroutines.CoroutineScope
 import app.roll.gallery.ui.create.MakingService
@@ -161,6 +170,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     // Corrections are saved one at a time, and each save writes the newest, so a quick second
     // change can't be overwritten by the first.
     private val editSaving = Mutex()
+    private val recovering = Mutex()
     private val _photoText = MutableStateFlow<Map<Long, String>>(emptyMap())
     private val _textAsRead = MutableStateFlow<Map<Long, String>>(emptyMap())
     private val _faces = MutableStateFlow<Map<Long, FaceEntry>>(emptyMap())
@@ -521,8 +531,18 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
                     delay(REFRESH_EVERY_MS)
                 }
         }
-        // A save over an original that was cut short last time.
-        viewModelScope.launch(Dispatchers.IO) { runCatching { EditBackups(app).recover() } }
+        recoverEdits()
+        viewModelScope.launch(Dispatchers.IO) {
+            val running = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()
+            runCatching { clearLeftovers(app.cacheDir, System.currentTimeMillis() - running) }
+        }
+    }
+
+    /** Finishes a save over an original that was cut short last time, once Gallery may see photos. */
+    private fun recoverEdits() {
+        val app = getApplication<Application>()
+        if (app.photoAccess() == PhotoAccess.None) return
+        viewModelScope.launch(Dispatchers.IO) { recovering.withLock { runCatching { EditBackups(app).recover() } } }
     }
 
     private val _messages = MutableSharedFlow<Message>(extraBufferCapacity = 4)
@@ -574,7 +594,8 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Redraws the widgets when something has gone (trashed, deleted, locked, or its folder
-     * turned off; a photo frame can show an album that's already kept out of Photos). They otherwise change every three hours, and would go on showing it until then.
+     * turned off; a photo frame can show an album that's already kept out of Photos). They
+     * otherwise change every three hours, and would go on showing it until then.
      */
     private fun refreshWidgets(library: Library) {
         val items = library.items.mapTo(HashSet(library.items.size * 2)) { it.id }
@@ -609,27 +630,46 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         _unlocked.value = false
     }
 
+    private val _lockQuestions = Channel<LockQuestion>(Channel.UNLIMITED)
+
     /**
-     * Step one of moving [items] into the Locked folder: copies them in, and hands the ones that
-     * copied to [onCopied], which asks Android to delete the originals. Step two is
+     * Questions to put to the user about moves into the Locked folder, for the app's one
+     * [LockQuestions] to show. Copying a big video in takes a while, and the screen it was
+     * started from may be gone by the time there's something to ask.
+     */
+    val lockQuestions: Flow<LockQuestion> = _lockQuestions.receiveAsFlow()
+
+    /**
+     * Step one of moving [items] into the Locked folder: copies them in, then has Android asked
+     * to delete the originals of the ones that copied ([lockQuestions]). Step two is
      * [finishLocking].
      */
-    fun startLocking(items: List<Media>, onCopied: (originals: List<Media>, copies: List<Media>) -> Unit) {
+    fun startLocking(items: List<Media>) {
         viewModelScope.launch {
             val pairs = withContext(Dispatchers.IO) { items.mapNotNull { item -> lockedFolder.add(item)?.let { item to it } } }
-            if (pairs.size < items.size) {
-                val failed = items.size - pairs.size
-                _messages.emit(Message(getApplication<Application>().resources.getQuantityString(R.plurals.lock_failed, failed, failed)))
+            if (pairs.size < items.size) sayLockFailed(items.size - pairs.size)
+            if (pairs.isEmpty()) return@launch
+            lateinit var question: LockQuestion
+            val requests = pairs.chunked(REQUEST_SIZE).map { some ->
+                {
+                    pendingLocks.asking(question)
+                    // Only what's certainly in the Locked folder may be deleted outside it.
+                    source.deleteRequest(some.filter { (_, copy) -> lockedFolder.has(copy) }.map { it.first })
+                }
             }
-            if (pairs.isNotEmpty()) {
-                unanswered = unanswered + pairs.map { it.second }
-                onCopied(pairs.map { it.first }, pairs.map { it.second })
-            }
+            question = LockQuestion(pairs.map { it.second }, requests)
+            _lockQuestions.send(question)
         }
     }
 
-    // Copies in the Locked folder whose originals Android has been asked to delete.
-    private var unanswered: List<Media> = emptyList()
+    private suspend fun sayLockFailed(count: Int) =
+        _messages.emit(Message(getApplication<Application>().resources.getQuantityString(R.plurals.lock_failed, count, count)))
+
+    // The questions Android has been asked. Only used on the main thread.
+    private val pendingLocks = PendingLocks<LockQuestion>()
+
+    /** Notes that Gallery isn't in front any more, as while Android asks something (see [PendingLocks]). */
+    fun leftFront() = pendingLocks.leftFront()
 
     private var interruptedSettled = false
 
@@ -638,10 +678,10 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
      * while Android's question is up, or the app be stopped. Called once Gallery has been in front
      * for a moment, by when an answer would have arrived. It mustn't be any sooner: Android's
      * question can outlive the app, and a copy removed while it's still up would be the only one
-     * left if it's then agreed to.
+     * left if it's then agreed to. Nor does it touch a move whose question hasn't come up yet.
      */
     fun settleLocking() {
-        if (unanswered.isNotEmpty()) finishLocking(unanswered, deleted = false)
+        pendingLocks.lost().forEach { finishLocking(it, deleted = false) }
         if (interruptedSettled) return
         interruptedSettled = true
         viewModelScope.launch {
@@ -651,16 +691,19 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Step two: if the user let Android delete the originals ([deleted]), the [copies] stay
-     * locked; if not, they're removed again, so nothing ends up in two places. Many items are
-     * asked about in several goes, and some may have been agreed to before one was refused, so a
-     * copy is only removed while its original is still there (see [LockedFolder.settle]).
+     * Step two: if the user let Android delete the originals ([deleted]), the copies [question]
+     * was about stay locked; if not, they're removed again, so nothing ends up in two places. Many
+     * items are asked about in several goes, and some may have been agreed to before one was
+     * refused, so a copy is only removed while its original is still there (see
+     * [LockedFolder.settle]).
      */
-    fun finishLocking(copies: List<Media>, deleted: Boolean) {
-        unanswered = unanswered - copies.toSet()
+    fun finishLocking(question: LockQuestion, deleted: Boolean) {
+        pendingLocks.answered(question)
+        question.over.complete()
         viewModelScope.launch {
-            val kept = withContext(Dispatchers.IO) { lockedFolder.settle(copies, deleted) }
+            val kept = withContext(Dispatchers.IO) { lockedFolder.settle(question.copies, deleted) }
             refreshLocked()
+            if (deleted && kept.size < question.copies.size) sayLockFailed(question.copies.size - kept.size)
             if (kept.isNotEmpty()) {
                 _messages.emit(
                     Message(
@@ -698,6 +741,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     /** Reloads after the user grants (or changes) photo access. */
     fun onAccessChanged() {
         accessChanged.value++
+        recoverEdits()
     }
 
     /**
@@ -833,8 +877,8 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { renderer.decode(media, 2048) }.getOrNull()
     }
 
-    /** Whether an edit of [media] can be saved over it without losing anything (see [EditRenderer.canReplace]). */
-    suspend fun canReplace(media: Media): Boolean = withContext(Dispatchers.IO) { renderer.canReplace(media) }
+    /** What saving an edit over [media] would lose (see [EditRenderer.replacing]). */
+    suspend fun replacing(media: Media): Replacing = withContext(Dispatchers.IO) { renderer.replacing(media) }
 
     /**
      * Saves [edits] of [media] in the background, over the original or as a copy, says how it
@@ -977,6 +1021,16 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun cameraDetails(media: Media): CameraDetails? = withContext(Dispatchers.IO) {
         readCameraDetails(getApplication<Application>().contentResolver, media)
     }
+}
+
+/**
+ * Something to ask the user about a move into the Locked folder: [copies] are in it, and
+ * [requests] have Android ask to delete their originals, one after another. [over] completes once
+ * it's been answered, or can't be any more.
+ */
+class LockQuestion(val copies: List<Media>, val requests: List<() -> IntentSender>) {
+    /** Completes when this is done with, so the next question can be asked. */
+    val over: CompletableJob = Job()
 }
 
 /** Where the duplicate finder is up to: [done] of [total] photos, and the [groups] found, from the time before while it looks again. */

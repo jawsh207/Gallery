@@ -155,7 +155,6 @@ fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> 
                         val h = if (sideways) maxWidth else maxHeight
                         AndroidView(
                             factory = { TextureView(it).also { view -> player.setVideoTextureView(view) } },
-                            update = { it.keepScreenOn = playing },
                             modifier = Modifier
                                 .size(w, h)
                                 .graphicsLayer { rotationZ = 90f * turns },

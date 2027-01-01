@@ -1,5 +1,6 @@
 package app.roll.gallery.recognition
 
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -23,6 +24,20 @@ class IndexTail(private val file: File) {
      * anything had changed.
      */
     fun follow(onRestart: () -> Unit, onLine: (String) -> Unit): Boolean {
+        try {
+            return followFile(onRestart, onLine)
+        } catch (_: IOException) {
+            // Deleted while being read, as when its setting is turned off: the same as having
+            // none. If it's only out of reach for now, next time starts from the beginning.
+            val changed = read > 0
+            identity = null
+            read = 0
+            onRestart()
+            return changed
+        }
+    }
+
+    private fun followFile(onRestart: () -> Unit, onLine: (String) -> Unit): Boolean {
         val now = runCatching { Files.readAttributes(file.toPath(), BasicFileAttributes::class.java) }.getOrNull()
         val key = now?.fileKey()
         val size = now?.size() ?: 0

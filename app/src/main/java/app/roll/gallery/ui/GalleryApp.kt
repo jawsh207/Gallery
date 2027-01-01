@@ -1,5 +1,6 @@
 package app.roll.gallery.ui
 
+import app.roll.gallery.ui.locked.LockQuestions
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.roll.gallery.ui.components.isTooMany
@@ -189,9 +190,9 @@ fun GalleryApp(
         AccessScreen(onAllow = { launcher.launch(PHOTO_PERMISSIONS) })
         return
     }
-    // Given photos before Gallery asked for their location: asked once more, which
-    // goes with photo access rather than being a new kind of it. With only some photos shared it waits
-    // for the next time they're chosen, or Android would open that choice now.
+    // Given photos before Gallery asked for their location: asked once more, which goes with
+    // photo access rather than being a new kind of it. With only some photos shared it waits for
+    // the next time they're chosen, or Android would open that choice now.
     var askedLocation by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(access) {
         if (access == PhotoAccess.Full && !asked && !askedLocation && !context.canReadLocation()) {
@@ -236,6 +237,7 @@ fun GalleryApp(
     }
 
     AskForNotifications(viewModel)
+    LockQuestions(viewModel)
 
     // Stops waiting whenever Gallery isn't in front, as while Android asks about the next lot.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -245,6 +247,8 @@ fun GalleryApp(
             viewModel.settleLocking()
         }
     }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.leftFront() }
 
     // The Locked folder locks again whenever the app leaves the screen.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.lock() }

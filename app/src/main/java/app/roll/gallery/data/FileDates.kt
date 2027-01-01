@@ -80,21 +80,33 @@ fun exifDateTime(millis: Long, zone: ZoneId): Pair<String, String> {
  * for every kind. Needs write access to the file (a write request, or Media management).
  * Writing the date rewrites the whole photo, so it's done on a copy that then replaces the
  * original safely (see [EditBackups]), and only when Android gives Gallery all of it: otherwise
- * the location would be lost. Returns true if the new date was taken.
+ * the location would be lost. Returns true if the new date was taken. When the photo could have
+ * held it but couldn't be rewritten (a full phone, say), that's a failure: the media store alone
+ * would go back to the old date the next time Android looks the photo over.
  */
 fun Context.setTakenAt(media: Media, millis: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean {
     if (!media.isVideo && media.mimeType in setOf("image/jpeg", "image/png", "image/webp")) {
         if (wholeUri(media) == null) return false
         val copy = File(File(cacheDir, "saving").apply { mkdirs() }, "date-${System.nanoTime()}")
-        // If the date can't be written into this photo, the media store still takes it below.
-        runCatching {
-            openOriginal(media).use { input -> copy.writeSynced { input.copyTo(it) } }
-            val size = copy.inputStream().use { pictureSize(it) }
-            writeDate(copy, millis, zone)
-            check(copy.inputStream().use { pictureSize(it) } == size) { "the photo doesn't read back" }
-            EditBackups(this).replace(media, copy)
+        try {
+            val ready = runCatching {
+                openOriginal(media).use { input -> copy.writeSynced { input.copyTo(it) } }
+                // Writing the date takes another copy while it's done, and the original is kept
+                // aside while it's replaced. Without the room, it mustn't pass for a photo that
+                // can't hold a date.
+                check(cacheDir.usableSpace > copy.length() * 3) { "not enough room" }
+            }.isSuccess
+            if (!ready) return false
+            // If this photo can't hold a date, the media store still takes it below.
+            val dated = runCatching {
+                val size = copy.inputStream().use { pictureSize(it) }
+                writeDate(copy, millis, zone)
+                check(copy.inputStream().use { pictureSize(it) } == size) { "the photo doesn't read back" }
+            }.isSuccess
+            if (dated && runCatching { EditBackups(this).replace(media, copy) }.isFailure) return false
+        } finally {
+            copy.delete()
         }
-        copy.delete()
     }
     return runCatching {
         contentResolver.update(media.uri, ContentValues().apply { put(MediaColumns.DATE_TAKEN, millis) }, null, null) == 1
@@ -108,6 +120,12 @@ private fun writeDate(file: File, millis: Long, zone: ZoneId) {
     for (tag in listOf(ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED, ExifInterface.TAG_DATETIME)) {
         exif.setAttribute(tag, date)
     }
-    exif.setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, offset)
+    for (tag in listOf(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, ExifInterface.TAG_OFFSET_TIME_DIGITIZED, ExifInterface.TAG_OFFSET_TIME)) {
+        exif.setAttribute(tag, offset)
+    }
+    // The fractions of a second belonged to the old time.
+    for (tag in listOf(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, ExifInterface.TAG_SUBSEC_TIME_DIGITIZED, ExifInterface.TAG_SUBSEC_TIME)) {
+        exif.setAttribute(tag, null)
+    }
     exif.saveAttributes()
 }

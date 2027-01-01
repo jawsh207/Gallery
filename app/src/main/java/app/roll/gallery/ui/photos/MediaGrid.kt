@@ -116,7 +116,8 @@ fun MediaGrid(
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val edge = with(density) { 72.dp.toPx() }
-    val maxSpeed = with(density) { 24.dp.toPx() }
+    // Each second, with the finger right at the edge.
+    val maxSpeed = with(density) { 1440.dp.toPx() }
 
     // Keeps the photo that was at the top in view when the zoom level changes.
     var anchorId by remember { mutableStateOf<Long?>(null) }
@@ -142,10 +143,15 @@ fun MediaGrid(
     var drag by remember { mutableStateOf<DragSelect?>(null) }
     var autoScroll by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(autoScroll != 0f) {
+        // By the time between frames, not by the frame: screens draw 60 to 120 of them a second.
+        var last = withFrameNanos { it }
         while (isActive && autoScroll != 0f) {
-            state.scrollBy(autoScroll)
+            val now = withFrameNanos { it }
+            // A long pause mustn't turn into a jump.
+            val seconds = ((now - last) / 1e9f).coerceAtMost(0.05f)
+            last = now
+            state.scrollBy(autoScroll * seconds)
             drag?.let { d -> indexAt(d.pointer)?.let { select(d.selectionTo(it, currentOrder)) } }
-            withFrameNanos { }
         }
     }
 

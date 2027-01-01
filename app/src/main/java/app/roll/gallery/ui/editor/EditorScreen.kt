@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.editor
 
+import app.roll.gallery.data.Replacing
 import app.roll.gallery.data.nextTurn
 import androidx.compose.ui.input.pointer.PointerEventPass
 import app.roll.gallery.ui.viewer.SystemBarsVisible
@@ -157,8 +158,9 @@ private fun colorFilterOf(matrix: FloatArray): ColorFilter = ColorFilter.colorMa
  * filters and moods; and Markup (pen, highlighter and text), previewed live on a screen-sized copy. Hold the photo to see the
  * original. Opened from Create → Moods ([moods]) it starts on the looks, scrolled to the moods.
  * Save writes over the original (after Android's write confirmation) when nothing in it would be
- * lost by that (see [GalleryViewModel.canReplace]),
- * or Save as copy keeps the original and adds an "-edited" file beside it. Nothing is changed
+ * lost by that (see [GalleryViewModel.replacing]), or Save as copy keeps the original and adds an
+ * "-edited" file beside it. An HDR photo would lose its HDR, so there the copy comes first and
+ * replacing the original asks again. Nothing is changed
  * until then; leaving with unsaved edits asks first. A photo another app handed over (a
  * screenshot's Edit, or a share) is saved over only if that app allowed it
  * ([canWriteHandedOver]); otherwise as a copy, in Pictures/Edited. [onSaved] gets where the edit
@@ -247,8 +249,10 @@ fun EditorScreen(
     // A photo another app handed over can be saved over only if that app allowed it; it isn't
     // in the media store's own list, so there's no write request to ask with.
     val handedOver = media.externalUri != null
-    val replaceable by produceState(false, media.id) { value = viewModel.canReplace(media) }
-    val overwrite = replaceable && (!handedOver || canWriteHandedOver)
+    val replacing by produceState(Replacing.Never, media.id) { value = viewModel.replacing(media) }
+    val overwrite = replacing != Replacing.Never && (!handedOver || canWriteHandedOver)
+    val saveOver: () -> Unit = { if (handedOver) finishSave(false) else writeAccess(viewModel.writeRequest(listOf(media))) }
+    var confirmNoHdr by remember { mutableStateOf(false) }
     // Not while saving: it goes on to the end, so leaving then couldn't discard anything.
     val leave: () -> Unit = {
         when {
@@ -272,13 +276,16 @@ fun EditorScreen(
                         modifier = Modifier.padding(end = 8.dp),
                     ) { Text(stringResource(if (overwrite) R.string.save else R.string.save_copy)) }
                     DropdownMenu(expanded = saveMenu, onDismissRequest = { saveMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.save)) },
-                            onClick = {
-                                saveMenu = false
-                                if (handedOver) finishSave(false) else writeAccess(viewModel.writeRequest(listOf(media)))
-                            },
-                        )
+                        val hdr = replacing == Replacing.LosesHdr
+                        if (!hdr) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.save)) },
+                                onClick = {
+                                    saveMenu = false
+                                    saveOver()
+                                },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.save_copy)) },
                             onClick = {
@@ -286,6 +293,15 @@ fun EditorScreen(
                                 finishSave(true)
                             },
                         )
+                        if (hdr) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.save_over)) },
+                                onClick = {
+                                    saveMenu = false
+                                    confirmNoHdr = true
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -296,20 +312,16 @@ fun EditorScreen(
                     image == null -> LoadingIndicator()
                     tab == EditTab.Crop -> CropView(
                         image = image,
-                        crop = edits.crop,
+                        edits = edits,
                         ratio = if (edits.aspect == CropAspect.Original) image.width.toFloat() / image.height else edits.aspect.ratio,
-                        degrees = edits.straighten,
                         filter = filter,
                         onChange = { edits = edits.copy(crop = it) },
                         modifier = Modifier.fillMaxSize().padding(24.dp),
                     )
                     tab == EditTab.Markup -> MarkupView(
                         image = image,
-                        crop = edits.crop,
-                        degrees = edits.straighten,
+                        edits = edits,
                         filter = filter,
-                        vignette = edits.adjustments.vignette,
-                        markup = edits.markup,
                         tool = markTool,
                         color = markColor,
                         onAdd = { edits = edits.copy(markup = edits.markup + it) },
@@ -317,11 +329,8 @@ fun EditorScreen(
                     )
                     else -> EditedImage(
                         image = image,
-                        crop = edits.crop,
-                        degrees = edits.straighten,
+                        edits = edits,
                         filter = if (comparing) null else filter,
-                        vignette = edits.adjustments.vignette,
-                        markup = edits.markup,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(16.dp)
@@ -423,6 +432,20 @@ fun EditorScreen(
                     },
                 contentAlignment = Alignment.Center,
             ) { LoadingIndicator() }
+        }
+        if (confirmNoHdr) {
+            AlertDialog(
+                onDismissRequest = { confirmNoHdr = false },
+                title = { Text(stringResource(R.string.save_no_hdr_title)) },
+                text = { Text(stringResource(R.string.save_no_hdr_body)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmNoHdr = false
+                        saveOver()
+                    }) { Text(stringResource(R.string.replace)) }
+                },
+                dismissButton = { TextButton(onClick = { confirmNoHdr = false }) { Text(stringResource(R.string.cancel)) } },
+            )
         }
         if (confirmLeave) {
             AlertDialog(

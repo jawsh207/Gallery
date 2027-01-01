@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.editor
 
+import app.roll.gallery.data.Edits
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.Composable
@@ -78,23 +79,22 @@ fun editedFrame(image: ImageBitmap, crop: CropRect, area: Size): Rect {
 }
 
 /**
- * The photo as it will be saved: tilted by [degrees], only the [crop]ped part, fitted to the
- * space, with [filter] applied (null shows the original colours, while the user holds to
- * compare), then the [vignette] and [markup] on top, as saving draws them.
+ * The photo as it will be saved: [image], already turned and mirrored as [edits] say, tilted,
+ * only the cropped part, fitted to the space, with [filter] applied (null shows the original
+ * colours, while the user holds to compare), then the vignette and [markup] on top, as saving
+ * draws them.
  */
 @Composable
 fun EditedImage(
     image: ImageBitmap,
-    crop: CropRect,
-    degrees: Float,
+    edits: Edits,
     filter: ColorFilter?,
     modifier: Modifier = Modifier,
-    vignette: Float = 0f,
-    markup: List<Mark> = emptyList(),
+    markup: List<Mark> = edits.markup,
 ) {
     Canvas(modifier) {
+        val crop = edits.crop
         val cropW = ((crop.right - crop.left) * image.width).coerceAtLeast(1f)
-        val cropH = ((crop.bottom - crop.top) * image.height).coerceAtLeast(1f)
         val dst = editedFrame(image, crop, size)
         // Where the whole (uncropped) frame would be, at the same scale, for the crop to land on dst.
         val k = dst.width / cropW
@@ -102,35 +102,46 @@ fun EditedImage(
             Offset(dst.left - crop.left * image.width * k, dst.top - crop.top * image.height * k),
             Size(image.width * k, image.height * k),
         )
-        drawStraightened(image, frame, dst, degrees, filter)
+        drawStraightened(image, frame, dst, edits.straighten, filter)
         // Holding to compare (no filter) shows the photo as it was, without these either.
         if (filter != null) {
-            translate(dst.left, dst.top) {
-                drawIntoCanvas { canvas ->
-                    // The same drawing code as saving, so what's shown is what's saved.
-                    drawVignette(canvas.nativeCanvas, dst.width.roundToInt(), dst.height.roundToInt(), vignette)
-                    drawMarkup(canvas.nativeCanvas, markup, dst.width.roundToInt(), dst.height.roundToInt())
-                }
+            drawOver(dst) { canvas ->
+                // The same drawing code as saving, so what's shown is what's saved.
+                drawVignette(canvas, dst.width.roundToInt(), dst.height.roundToInt(), edits.adjustments.vignette)
+                val photo = photoSize(image, edits)
+                drawMarkup(canvas, edits, photo.width, photo.height, dst.width, dst.height, markup)
             }
         }
     }
 }
 
+/** Runs [draw] on a canvas that starts at the top left of [area] and shows nothing outside it. */
+private fun DrawScope.drawOver(area: Rect, draw: (android.graphics.Canvas) -> Unit) {
+    clipRect(area.left, area.top, area.right, area.bottom) {
+        translate(area.left, area.top) { drawIntoCanvas { draw(it.nativeCanvas) } }
+    }
+}
+
+/** The size the photo had before [edits] turned it into [image]. */
+internal fun photoSize(image: ImageBitmap, edits: Edits): Size =
+    if (edits.quarterTurns % 2 == 0) Size(image.width.toFloat(), image.height.toFloat()) else Size(image.height.toFloat(), image.width.toFloat())
+
 /**
- * The crop frame over the whole (turned and tilted by [degrees]) photo: the part outside is dimmed, with thirds lines
- * inside. Drag a corner to resize (keeping [ratio], width ÷ height, when set) or the middle to
+ * The crop frame over the whole photo ([image], turned and mirrored as [edits] say, then tilted),
+ * with its markup, so it's plain what the crop cuts off. The part outside is dimmed, with thirds
+ * lines inside. Drag a corner to resize (keeping [ratio], width ÷ height, when set) or the middle to
  * move; [onChange] gets each new crop.
  */
 @Composable
 fun CropView(
     image: ImageBitmap,
-    crop: CropRect,
+    edits: Edits,
     ratio: Float?,
-    degrees: Float,
     filter: ColorFilter?,
     onChange: (CropRect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val crop = edits.crop
     val current by rememberUpdatedState(crop)
     val currentRatio by rememberUpdatedState(ratio)
     val change by rememberUpdatedState(onChange)
@@ -172,7 +183,11 @@ fun CropView(
         },
     ) {
         val box = fit(imageSize, size)
-        drawStraightened(image, box, box, degrees, filter)
+        drawStraightened(image, box, box, edits.straighten, filter)
+        drawOver(box) { canvas ->
+            val photo = photoSize(image, edits)
+            drawMarkup(canvas, edits.copy(crop = CropRect()), photo.width, photo.height, box.width, box.height)
+        }
         val frame = Rect(
             box.left + crop.left * box.width, box.top + crop.top * box.height,
             box.left + crop.right * box.width, box.top + crop.bottom * box.height,

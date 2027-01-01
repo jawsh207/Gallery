@@ -70,4 +70,22 @@ class IndexTailTest {
         file.appendLines("six\n")
         assertEquals("five\nsix\n", file.readText())
     }
+
+    @Test
+    fun aFileThatCantBeReadCountsAsEmpty() {
+        val file = File(folder.root, "index.tsv")
+        file.writeText("one\n")
+        val tail = IndexTail(file)
+        tail.follow()
+        // A folder in its place has a size but can't be opened, like a file deleted at that moment.
+        file.delete()
+        file.mkdir()
+        File(file, "something").writeText("x")
+        tail.follow()
+        assertEquals(emptyList<String>(), lines)
+        file.deleteRecursively()
+        file.writeText("two\n")
+        assertTrue(tail.follow())
+        assertEquals(listOf("two"), lines)
+    }
 }

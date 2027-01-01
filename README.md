@@ -37,8 +37,10 @@ store, so other apps see the same favorites and trash.
 - **Editor:** crop (free or a fixed shape), straighten, rotate, flip, one-tap Enhance,
   brightness, contrast, saturation, warmth, highlights, shadows, vignette, sharpen, filters and
   moods, and Markup (pen, highlighter and text), with a live preview; hold the photo to compare. Save over the original
-  or as a copy beside it. Motion photos, and ones bigger than 8192 pixels, are saved as a copy, since
-  saving over them would lose something.
+  or as a copy beside it. Motion photos, animated pictures, and ones bigger than 8192 pixels are
+  saved as a copy, since saving over them would lose something; replacing an HDR photo, which
+  loses its HDR, asks first. Markup stays on what it was drawn on when the photo is cropped or
+  turned afterwards.
 - **Edit from other apps:** "Edit" on a screenshot opens Gallery's editor, and photos can be
   shared to "Edit in Gallery".
 - **Video editor:** trim, turn, cut to a shape, change the speed, remove the sound, and save

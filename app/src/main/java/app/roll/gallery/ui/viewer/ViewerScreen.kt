@@ -160,11 +160,15 @@ fun ViewerScreen(
             if (peopleReady) viewModel.searchDescriptions(set.query, isDescriptionQuery(set.query, words, locale))
         }
     }
-    val ready = when (set) {
-        is MediaSet.Person -> peopleReady
-        is MediaSet.Thing -> thingsReady
-        is MediaSet.Search -> peopleReady && descriptionMatches.first == set.query.trim()
-        else -> true
+    // Once the photo that was opened is among them there's nothing to wait for: the rest join it.
+    var ready by remember { mutableStateOf(false) }
+    if (!ready) {
+        ready = items.any { it.id == startId } || when (set) {
+            is MediaSet.Person -> peopleReady
+            is MediaSet.Thing -> thingsReady
+            is MediaSet.Search -> peopleReady && descriptionMatches.first == set.query.trim()
+            else -> true
+        }
     }
     if (!ready) {
         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) { LoadingIndicator() }

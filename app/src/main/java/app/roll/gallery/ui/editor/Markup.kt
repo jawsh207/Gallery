@@ -1,5 +1,8 @@
 package app.roll.gallery.ui.editor
 
+import app.roll.gallery.data.Edits
+import app.roll.gallery.data.ontoPhoto
+import app.roll.gallery.data.placing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,7 +48,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.roll.gallery.R
-import app.roll.gallery.data.CropRect
 import app.roll.gallery.data.Mark
 
 /** What a touch does in Markup: draw a line, highlight, or place text. */
@@ -54,24 +56,21 @@ enum class MarkTool { Pen, Highlighter, Text }
 /** The colours Markup offers. */
 val MARK_COLORS = listOf(Color.White, Color.Black, Color(0xFFE53935), Color(0xFFFDD835), Color(0xFF43A047), Color(0xFF1E88E5))
 
-/** Pen and highlighter widths, and text size, as shares of the photo's shorter side. */
+/** Pen and highlighter widths, and text size, as shares of the shorter side of what's shown. */
 private const val PEN_WIDTH = 0.008f
 private const val HIGHLIGHTER_WIDTH = 0.04f
 private const val TEXT_SIZE = 0.06f
 
 /**
  * The photo with its marks, where a drag draws with [tool] in [color] ([onAdd] gets the
- * finished mark) and, for text, a tap asks what to write there. Marks are kept as fractions of
- * the finished photo (see [Mark]), so they save at any size.
+ * finished mark) and, for text, a tap asks what to write there. What's shown is the finished
+ * picture; marks are handed on by their place in the photo itself (see [Mark]).
  */
 @Composable
 fun MarkupView(
     image: ImageBitmap,
-    crop: CropRect,
-    degrees: Float,
+    edits: Edits,
     filter: ColorFilter?,
-    vignette: Float,
-    markup: List<Mark>,
     tool: MarkTool,
     color: Color,
     onAdd: (Mark) -> Unit,
@@ -81,40 +80,43 @@ fun MarkupView(
     var textAt by remember { mutableStateOf<Offset?>(null) }
     val currentTool by rememberUpdatedState(tool)
     val currentColor by rememberUpdatedState(color)
-    val add by rememberUpdatedState(onAdd)
-    val live = if (drawing.size >= 2) {
-        markup + Mark.Stroke(drawing.toList(), color.toArgb(), widthFor(tool), tool == MarkTool.Highlighter)
-    } else {
-        markup
-    }
     BoxWithConstraints(modifier) {
         val density = LocalDensity.current
         val area = with(density) { Size(maxWidth.toPx(), maxHeight.toPx()) }
-        val frame = editedFrame(image, crop, area)
-        fun toPhoto(at: Offset) = Offset(
+        val frame = editedFrame(image, edits.crop, area)
+        /** [mark], made on what's shown, by its place in the photo. */
+        fun kept(mark: Mark): Mark {
+            val photo = photoSize(image, edits)
+            return mark.ontoPhoto(placing(edits, photo.width, photo.height, frame.width, frame.height), photo.width, photo.height, frame.width, frame.height)
+        }
+        val add by rememberUpdatedState { mark: Mark -> onAdd(kept(mark)) }
+        val live = if (drawing.size >= 2) {
+            edits.markup + kept(Mark.Stroke(drawing.toList(), color.toArgb(), widthFor(tool), tool == MarkTool.Highlighter))
+        } else {
+            edits.markup
+        }
+        fun toFrame(at: Offset) = Offset(
             ((at.x - frame.left) / frame.width).coerceIn(0f, 1f),
             ((at.y - frame.top) / frame.height).coerceIn(0f, 1f),
         )
         EditedImage(
             image = image,
-            crop = crop,
-            degrees = degrees,
+            edits = edits,
             filter = filter,
-            vignette = vignette,
             markup = live,
             modifier = Modifier
                 .matchParentSize()
                 .pointerInput(frame) {
-                    detectTapGestures { at -> if (currentTool == MarkTool.Text) textAt = toPhoto(at) }
+                    detectTapGestures { at -> if (currentTool == MarkTool.Text) textAt = toFrame(at) }
                 }
                 .pointerInput(frame) {
                     detectDragGestures(
                         onDragStart = { at ->
                             drawing.clear()
-                            if (currentTool != MarkTool.Text) toPhoto(at).let { drawing += it.x; drawing += it.y }
+                            if (currentTool != MarkTool.Text) toFrame(at).let { drawing += it.x; drawing += it.y }
                         },
                         onDrag = { change, _ ->
-                            if (currentTool != MarkTool.Text) toPhoto(change.position).let { drawing += it.x; drawing += it.y }
+                            if (currentTool != MarkTool.Text) toFrame(change.position).let { drawing += it.x; drawing += it.y }
                         },
                         onDragEnd = {
                             if (drawing.size >= 2) {
@@ -126,21 +128,21 @@ fun MarkupView(
                     )
                 },
         )
-    }
-    textAt?.let { at ->
-        var text by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { textAt = null },
-            title = { Text(stringResource(R.string.markup_text)) },
-            text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true) },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (text.isNotBlank()) add(Mark.Label(at.x, at.y, text.trim(), currentColor.toArgb(), TEXT_SIZE))
-                    textAt = null
-                }) { Text(stringResource(R.string.done)) }
-            },
-            dismissButton = { TextButton(onClick = { textAt = null }) { Text(stringResource(R.string.cancel)) } },
-        )
+        textAt?.let { at ->
+            var text by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { textAt = null },
+                title = { Text(stringResource(R.string.markup_text)) },
+                text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (text.isNotBlank()) add(Mark.Label(at.x, at.y, text.trim(), currentColor.toArgb(), TEXT_SIZE))
+                        textAt = null
+                    }) { Text(stringResource(R.string.done)) }
+                },
+                dismissButton = { TextButton(onClick = { textAt = null }) { Text(stringResource(R.string.cancel)) } },
+            )
+        }
     }
 }
 

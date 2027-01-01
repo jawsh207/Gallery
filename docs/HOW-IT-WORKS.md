@@ -135,7 +135,7 @@ similar for the same person. The face finder sometimes takes a dog's or cat's fa
 person's, so each face is also cut out and shown to the description model (the one behind
 search by description), which compares it with phrases for a person's face and an animal's;
 ones that look more like an animal's are kept out of People. Photos looked at before this check
-existed are looked at once more. Only the face's box and fingerprint are kept, in a file in
+existed, or while it couldn't be loaded, are looked at once more when it can be. Only the face's box and fingerprint are kept, in a file in
 Gallery's private storage, never pictures of faces. Faces are then grouped: each joins the
 group whose average it's most like, if alike enough, or starts a new one, and someone is only
 counted once in a photo. A group seen in at least three photos (or named or tagged) is a person,
@@ -172,7 +172,9 @@ text can be missed this way). Newest photos are looked at first. Each photo is l
 and shared by the text reader, face finder and description model, each of which works through
 the photos at its own pace with a few loaded ahead, so a quick one isn't held up by a slow
 one. When only a description is still needed, the photo is loaded small, which is much quicker.
-Only the models with photos left to do are loaded. While the phone is charging, the
+Only the models with photos left to do are loaded, and if one can't be, the others carry on without
+it. A photo that can't be looked at (it was still arriving, or the phone was short of memory) is
+tried again on later runs, three times in all. While the phone is charging, the
 performance cores (the fast ones, worked out from each core's top speed; the small
 power-saving ones are left alone) are shared out between those models, with the text reader
 getting any left over; otherwise each uses 2 cores. Android normally stops background work
@@ -252,8 +254,10 @@ to 100, and vignette (darkened corners) and sharpen, from 0 to 100 (tap the numb
 back to 0). Highlights and shadows change only the light or dark parts, and with sharpening are
 worked out pixel by pixel in the background, so the preview catches up a moment after the
 slider. Markup draws on the photo with a pen or a see-through highlighter, or places text where
-you tap, in six colours, with undo and clear; marks are kept relative to the finished photo, so
-they land in the same place when it's saved full size.
+you tap, in six colours, with undo and clear. Marks are kept by their place in the photo itself,
+so they stay on what they were drawn on when it's cropped, turned, mirrored or straightened
+afterwards (text turns with the photo but never reads backwards), and land in the same place when
+it's saved full size. They show while cropping too.
 Filters has Vivid, Warm, Cool, Fade, Mono, Noir and Sepia, then the moods, fuller looks that
 change several things at once: Airy, Golden hour, Night lights, Film, Pastel, Crisp, Matte, and
 Teal & orange. Each is shown on a small copy of the photo. Straightening zooms the photo in just enough that its tilted edges never leave empty
@@ -261,8 +265,10 @@ corners, so a small tilt loses a little of the edges. Holding the photo shows th
 colours. Nothing changes until you save. **Save**
 writes over the original, after Android asks you to allow it (unless Media management is on);
 it's offered only for JPEG, PNG and WebP, the formats Android can write back, and only when nothing
-would be lost for good: motion photos (which would lose their video), photos bigger than 8192 pixels
-and ones Android won't let Gallery read whole are saved as a copy instead. The edited photo is first
+would be lost for good: motion photos (which would lose their video), animated pictures (which would
+become a still), photos bigger than 8192 pixels and ones Android won't let Gallery read whole are
+saved as a copy instead. An edited HDR photo comes out without its HDR, so for those Save as copy
+comes first, and Replace original asks again before doing it. The edited photo is first
 written to a file of Gallery's own and checked, and the original is kept aside until it has been
 completely replaced. If saving fails the original is put back; if the app is stopped part way, that
 happens the next time it opens (or the original is saved beside it as "name-recovered"). **Save as copy**
@@ -288,8 +294,8 @@ saving carries on, with a notification (the same goes for videos made in Create)
 Transformer.
 
 **Videos.** The video on screen plays by itself, with a play/pause button and seek bar that
-come and go with the other controls. The screen stays on while it plays, and a video the phone
-can't play says so. It pauses when you leave the app and stops when you swipe
+come and go with the other controls. The screen stays on while it plays (not in the video
+editor, which plays round and round), and a video the phone can't play says so. It pauses when you leave the app and stops when you swipe
 to another item.
 
 **Motion photos.** Some cameras save a second or two of video inside the photo file. When such
@@ -368,7 +374,9 @@ a messaging app's folder, are greyed out. Before moving files Gallery didn't mak
 asks you to allow it (not if Media management is on). "New album" on the Collections tab asks
 for a name, then for its photos, then whether to move or copy them; the album is a new folder
 in Pictures. An album is a folder, so it only exists once something is in it. A message at the
-bottom says how many items were moved or copied, or how many couldn't be.
+bottom says how many items were moved or copied, or how many couldn't be. Copies keep where the
+photos were taken; if Gallery isn't allowed to read that, it asks, and checks with you before
+copying without it.
 
 **Duplicates.** On the Collections tab. Gallery looks at every photo (not videos) in the
 background, showing how far it's got. For each photo it shrinks Android's small thumbnail to
@@ -387,8 +395,10 @@ saved.
 **Locked folder.** On the Collections tab. "Move to Locked folder" (in a photo's menu, or the
 menu at the top while selecting) copies the items into Gallery's own private storage, then asks
 Android to delete the originals (no question if Media management is on); if you say no, the
-copies are removed, so nothing is ever in both places. If the app is closed while Android is asking, it checks the next time it opens, and removes
-a copy only if its original is still there. The copies keep where each photo was taken;
+copies are removed, so nothing is ever in both places. Android's question comes up over whichever
+Gallery screen is open once the copying is done. If the answer gets lost (the app was closed while Android
+was asking, say), Gallery checks the next time it's been open for a moment, and removes a copy only
+if its original is still there and the question can't still be up. Files left by copying that was cut short are cleared away then too. The copies keep where each photo was taken;
 if Gallery isn't allowed to read that, it asks for it, and if refused checks with you before locking
 without it. Locked items are hidden from the Photos
 tab, albums, search and every other app. Opening the folder asks for your screen lock
@@ -396,7 +406,8 @@ tab, albums, search and every other app. Opening the folder asks for your screen
 again as soon as Gallery leaves the screen, and a locked-folder viewer closes when that happens.
 Screenshots and screen recording are blocked while it's showing, and the recent apps list shows
 it blank. Inside, items can be viewed, moved out (back to the folder they came from, or to
-Pictures if Android won't allow that folder) or deleted for good; there's no trash here and no
+Pictures if Android won't allow that folder; the locked file is deleted only once the new one is
+completely written) or deleted for good; there's no trash here and no
 sharing. The folder is left out of Android's backups and of moving to a new phone, and it
 is deleted if Gallery is uninstalled, which the folder itself warns about. Each item is its file
 plus a small note of its name, type, dates, size and original folder.
@@ -462,8 +473,10 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 | Keeping the library loaded and refreshing it when the media store changes | `ui/GalleryViewModel.kt`, `util/ContentChanges.kt` |
 | Keeping, listing, restoring and deleting Locked folder files | `data/LockedFolder.kt` |
 | Asking for the screen lock, blocking screenshots, moving items in | `ui/locked/LockedAccess.kt` |
+| Telling a question Android may still be asking about locked photos from one that got lost | `data/PendingLocks.kt` |
+| Asking to read where photos were taken before copying or locking them, and checking with you if that's refused | `ui/components/WithLocation.kt` |
 | Reading files whole, location included, for anything that copies them | `data/Originals.kt` |
-| Keeping the original safe while an edit is saved over it, and putting it back | `data/EditBackups.kt` |
+| Keeping the original safe while an edit is saved over it, putting it back, and clearing away working files left by a save that was cut short | `data/EditBackups.kt` |
 | Keeping everything but the settings out of backups | `res/xml/data_extraction_rules.xml` |
 | Grid thumbnails from Android's own thumbnail cache (or the file, for locked items) | `image/Thumbnails.kt`, `GalleryApplication.kt` |
 | Picking memories: On this day, Recent highlights, busy days | `data/Memories.kt` |
@@ -473,6 +486,7 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 | Running the duplicate search in the background | `ui/GalleryViewModel.kt` |
 | What an edit is, colour maths, straighten zoom, crop shapes and dragging the crop frame | `data/Edits.kt` |
 | Drawing edits and saving the result | `data/EditRenderer.kt` |
+| Where each part of a photo ends up after editing, so markup stays in its place | `data/PhotoPlacing.kt` |
 | Highlights, shadows, sharpening, vignette, drawing markup, and Enhance's settings | `data/Tones.kt` |
 | What Create makes, collage layouts and crops, animation timing, new file names | `data/Creations.kt` |
 | Drawing and saving collages, and saving made videos | `data/CreationWriter.kt` |
@@ -488,6 +502,7 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 | Sizing images for the models, finding text boxes, turning scores into characters | `recognition/OcrMath.kt` |
 | The file of text read in photos | `recognition/TextIndex.kt` |
 | Looking at photos in the background (text, faces and descriptions), and scheduling it | `recognition/RecognitionWorker.kt` |
+| Counting the tries at photos that can't be looked at | `recognition/ScanFailures.kt` |
 | Adding to the files of text, faces and descriptions, and reading only what's new in them | `recognition/IndexTail.kt` |
 | Keeping the app going while a video is made or saved, and its notification | `ui/create/MakingService.kt` |
 | Today's date, changing at midnight while the app is open | `ui/components/Today.kt` |
@@ -524,6 +539,6 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 
 ## Tests
 
-The rules that don't need a phone (day and month grouping, header wording, album order, search matching, pick requests, album names and folders, memories, motion photo metadata, the text finder's boxes and reader's characters, the text file's lines, face finding, straightening, grouping and naming, tags, merging, Not them and Not a person, finding a tagged face again, the pet check's choice and crop, the faces and corrections files' lines, description fingerprints and matching, sorting into Things, the word-piece splitter (checked against CLIP's own when the models are built), duplicate fingerprints and grouping, collage layouts, gaps and crops, video trim, speed and crop maths, stacks, animation timing, the Collections tiles' order, Screenshots and Recently added, editing maths and saved-file names, highlights, shadows and Enhance, where locked items go back to, the
+The rules that don't need a phone (day and month grouping, header wording, album order, search matching, pick requests, album names and folders, memories, motion photo metadata, the text finder's boxes and reader's characters, the text file's lines, face finding, straightening, grouping and naming, tags, merging, Not them and Not a person, finding a tagged face again, the pet check's choice and crop, the faces and corrections files' lines, description fingerprints and matching, sorting into Things, the word-piece splitter (checked against CLIP's own when the models are built), duplicate fingerprints and grouping, collage layouts, gaps and crops, video trim, speed and crop maths, stacks, animation timing, the Collections tiles' order, Screenshots and Recently added, editing maths and saved-file names, highlights, shadows and Enhance, where locked items go back to, which locking answers got lost, where markup lands after other edits, which photos are animated or HDR, photos that can't be looked at, the
 drag-to-select range, number and size formatting, camera names, and the widgets' choices of memory and photo) have tests in `app/src/test/`.
 They run before every build.

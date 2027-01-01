@@ -1,5 +1,6 @@
 package app.roll.gallery.data
 
+import android.graphics.Matrix
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -137,9 +138,15 @@ fun drawVignette(canvas: Canvas, width: Int, height: Int, amount: Float) {
 /** How far from the middle (as a share of the way to the corner) the vignette starts. */
 const val VIGNETTE_START = 0.45f
 
-/** Draws [marks] onto a [width] × [height] canvas (see [Mark]). */
-fun drawMarkup(canvas: Canvas, marks: List<Mark>, width: Int, height: Int) {
-    val short = minOf(width, height).toFloat()
+/**
+ * Draws [marks] on [canvas], [width] × [height] pixels holding the finished picture of a photo
+ * that was [photoWidth] × [photoHeight] before [edits] (any units: only the shape matters). Marks
+ * are kept by their place in that photo, so they're put where the edits put it (see [placing]).
+ */
+fun drawMarkup(canvas: Canvas, edits: Edits, photoWidth: Float, photoHeight: Float, width: Float, height: Float, marks: List<Mark> = edits.markup) {
+    if (marks.isEmpty()) return
+    val placing = placing(edits, photoWidth, photoHeight, width, height)
+    val short = minOf(photoWidth, photoHeight)
     for (mark in marks) {
         when (mark) {
             is Mark.Stroke -> {
@@ -147,25 +154,32 @@ fun drawMarkup(canvas: Canvas, marks: List<Mark>, width: Int, height: Int) {
                     color = mark.color
                     if (mark.highlighter) alpha = HIGHLIGHTER_ALPHA
                     style = Paint.Style.STROKE
-                    strokeWidth = mark.width * short
+                    strokeWidth = mark.width * short * placing.scale
                     strokeCap = if (mark.highlighter) Paint.Cap.SQUARE else Paint.Cap.ROUND
                     strokeJoin = Paint.Join.ROUND
                 }
                 val path = android.graphics.Path()
-                mark.points.chunked(2).forEachIndexed { i, (x, y) ->
-                    if (i == 0) path.moveTo(x * width, y * height) else path.lineTo(x * width, y * height)
+                mark.points.chunked(2).forEachIndexed { i, (px, py) ->
+                    val x = placing.x(px * photoWidth, py * photoHeight)
+                    val y = placing.y(px * photoWidth, py * photoHeight)
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    // A dot has to have some length to be drawn.
+                    if (mark.points.size == 2) path.lineTo(x + 0.1f, y)
                 }
-                if (mark.points.size == 2) path.lineTo(mark.points[0] * width + 0.1f, mark.points[1] * height)
                 canvas.drawPath(path, paint)
             }
             is Mark.Label -> {
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = mark.color
-                    textSize = mark.size * short
+                    textSize = mark.size * short * placing.scale
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
                     setShadowLayer(textSize / 12, 0f, 0f, android.graphics.Color.argb(160, 0, 0, 0))
                 }
-                canvas.drawText(mark.text, mark.x * width, mark.y * height - paint.ascent(), paint)
+                val at = labelPlacing(mark, placing, photoWidth, photoHeight, paint.measureText(mark.text), paint.textSize)
+                canvas.save()
+                canvas.concat(Matrix().apply { setValues(floatArrayOf(at.a, at.c, at.e, at.b, at.d, at.f, 0f, 0f, 1f)) })
+                canvas.drawText(mark.text, 0f, -paint.ascent(), paint)
+                canvas.restore()
             }
         }
     }

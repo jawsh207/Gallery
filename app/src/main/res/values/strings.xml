@@ -185,6 +185,10 @@
     <string name="edit">Edit</string>
     <string name="save">Save</string>
     <string name="save_copy">Save as copy</string>
+    <string name="save_over">Replace original</string>
+    <string name="save_no_hdr_title">Replace without HDR?</string>
+    <string name="save_no_hdr_body">The edited photo won\'t have the HDR of the original, and replacing the original can\'t be undone. Save as a copy to keep both.</string>
+    <string name="replace">Replace</string>
     <string name="edit_crop">Crop</string>
     <string name="edit_adjust">Adjust</string>
     <string name="edit_filters">Filters</string>
@@ -233,6 +237,9 @@
     <string name="locked_no_location_title">Lock without the location?</string>
     <string name="locked_no_location_body">Gallery isn\'t allowed to read where photos were taken, so that would be lost from the locked copies for good. Allow \u201cPhotos and videos\u201d for Gallery in Android\'s settings to keep it.</string>
     <string name="locked_no_location_go">Lock anyway</string>
+    <string name="copy_no_location_title">Copy without the location?</string>
+    <string name="copy_no_location_body">Gallery isn\'t allowed to read where photos were taken, so the copies won\'t have it. The originals keep it. Allow \u201cPhotos and videos\u201d for Gallery in Android\'s settings to copy it too.</string>
+    <string name="copy_no_location_go">Copy anyway</string>
     <plurals name="locked_delete_title">
         <item quantity="one">Delete <xliff:g id="count" example="3">%1$d</xliff:g> item?</item>
         <item quantity="other">Delete <xliff:g id="count" example="3">%1$d</xliff:g> items?</item>

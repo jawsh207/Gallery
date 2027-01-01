@@ -54,6 +54,12 @@ fun MediaSet.encode(): String = when (this) {
     is MediaSet.Person -> "person:" + URLEncoder.encode(key, "UTF-8")
 }
 
+/**
+ * Text encoded to go inside a screen's (see [encode]), as it was, or null if it's garbled. Another
+ * app can send Gallery a screen to open, and the decoder throws at a stray "%".
+ */
+private fun decodePart(text: String): String? = runCatching { URLDecoder.decode(text, "UTF-8") }.getOrNull()
+
 /** The [MediaSet] [text] was saved as, or null if it can't be read. */
 fun decodeMediaSet(text: String): MediaSet? = when {
     text == "all" -> MediaSet.All
@@ -64,10 +70,10 @@ fun decodeMediaSet(text: String): MediaSet? = when {
     text == "screenshots" -> MediaSet.Screenshots
     text == "recent" -> MediaSet.RecentlyAdded
     text.startsWith("album:") -> text.removePrefix("album:").toLongOrNull()?.let { MediaSet.Album(it) }
-    text.startsWith("person:") -> MediaSet.Person(URLDecoder.decode(text.removePrefix("person:"), "UTF-8"))
+    text.startsWith("person:") -> decodePart(text.removePrefix("person:"))?.let { MediaSet.Person(it) }
     text.startsWith("memory:") -> MediaSet.Memory(text.removePrefix("memory:"))
     text.startsWith("thing:") -> MediaSet.Thing(text.removePrefix("thing:"))
-    text.startsWith("search:") -> MediaSet.Search(URLDecoder.decode(text.removePrefix("search:"), "UTF-8"))
+    text.startsWith("search:") -> decodePart(text.removePrefix("search:"))?.let { MediaSet.Search(it) }
     else -> null
 }
 
@@ -100,7 +106,7 @@ fun decodeScreen(text: String): Screen? {
         "folders" -> Screen.PhotoFolders
         "duplicates" -> Screen.Duplicates
         "lockedfolder" -> Screen.Locked
-        "person" -> parts.getOrNull(1)?.let { Screen.Person(URLDecoder.decode(it, "UTF-8")) }
+        "person" -> parts.getOrNull(1)?.let(::decodePart)?.let { Screen.Person(it) }
         "editor" -> parts.getOrNull(1)?.toLongOrNull()?.let { Screen.Editor(it, moods = parts.getOrNull(2) == "true") }
         "choose" -> parts.getOrNull(1)?.let { name -> Creation.entries.firstOrNull { it.name == name } }?.let { Screen.Choose(it) }
         "make" -> {
@@ -108,7 +114,7 @@ fun decodeScreen(text: String): Screen? {
             val ids = parts.getOrNull(2)?.split(',')?.mapNotNull { it.toLongOrNull() }.orEmpty()
             if (kind != null && ids.isNotEmpty()) Screen.Make(kind, ids) else null
         }
-        "newalbum" -> parts.getOrNull(1)?.let { Screen.NewAlbum(URLDecoder.decode(it, "UTF-8")) }
+        "newalbum" -> parts.getOrNull(1)?.let(::decodePart)?.let { Screen.NewAlbum(it) }
         "grid" -> parts.getOrNull(1)?.let(::decodeMediaSet)?.let { Screen.Grid(it) }
         "viewer" -> {
             val id = parts.getOrNull(1)?.toLongOrNull()

@@ -21,4 +21,33 @@ class SavingTest {
         assertFalse(canOverwrite("image/heic"))
         assertFalse(canOverwrite("image/gif"))
     }
+
+    private fun bytes(vararg parts: Any): ByteArray = parts.fold(ByteArray(0)) { all, part ->
+        all + when (part) {
+            is String -> part.toByteArray(Charsets.ISO_8859_1)
+            is Int -> byteArrayOf((part shr 24).toByte(), (part shr 16).toByte(), (part shr 8).toByte(), part.toByte())
+            else -> part as ByteArray
+        }
+    }
+
+    @Test
+    fun movingPictures() {
+        fun webp(kind: String, flags: Int) = bytes("RIFF", 0, "WEBP", kind, 10, byteArrayOf(flags.toByte(), 0, 0, 0))
+        assertTrue(isAnimated(webp("VP8X", 0x12)))
+        assertFalse(isAnimated(webp("VP8X", 0x10)))
+        assertFalse(isAnimated(webp("VP8 ", 0x02)))
+        fun png(vararg parts: Any) = bytes("\u0089PNG\r\n\u001a\n", 13, "IHDR", ByteArray(13), 0, *parts)
+        assertTrue(isAnimated(png(8, "acTL", ByteArray(8), 0, 5, "IDAT")))
+        assertFalse(isAnimated(png(5, "IDAT", ByteArray(5), 0, 8, "acTL")))
+        assertFalse(isAnimated(png(-1, "tEXt")))
+        assertFalse(isAnimated(ByteArray(0)))
+        assertFalse(isAnimated(bytes("JFIF and more than enough after it")))
+    }
+
+    @Test
+    fun hdrPhotos() {
+        assertTrue(hasHdr(bytes("...xmlns:hdrgm=\"x\" hdrgm:Version=\"1.0\"...")))
+        assertTrue(hasHdr(bytes("urn:iso:std:iso:ts:21496:-1")))
+        assertFalse(hasHdr(bytes("an ordinary photo")))
+    }
 }

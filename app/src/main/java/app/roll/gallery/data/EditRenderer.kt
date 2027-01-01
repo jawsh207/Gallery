@@ -43,6 +43,7 @@ class EditRenderer(private val context: Context) {
      * result are freed as soon as the next is made: at full size each can be 200 MB.
      */
     fun apply(bitmap: Bitmap, edits: Edits, consume: Boolean = false): Bitmap {
+        val photo = bitmap.width to bitmap.height
         fun step(from: Bitmap, work: (Bitmap) -> Bitmap): Bitmap = work(from).also { if (consume && it !== from) from.recycle() }
         val toned = step(bitmap) { applyTones(it, edits.adjustments) }
         val upright = step(toned) { turnBitmap(it, edits.quarterTurns, edits.flipped) }
@@ -56,11 +57,11 @@ class EditRenderer(private val context: Context) {
         val matrix = colorMatrix(edits)
         val overlays = edits.adjustments.vignette > 0f || edits.markup.isNotEmpty()
         if (matrix.contentEquals(IDENTITY_MATRIX) && !overlays) return cropped
-        return step(cropped) { finish(it, edits, matrix) }
+        return step(cropped) { finish(it, edits, matrix, photo) }
     }
 
-    /** [cropped] recoloured by [matrix], with the vignette and markup drawn on top. */
-    private fun finish(cropped: Bitmap, edits: Edits, matrix: FloatArray): Bitmap {
+    /** [cropped] recoloured by [matrix], with the vignette and markup drawn on top; [photo] is the size it was before editing. */
+    private fun finish(cropped: Bitmap, edits: Edits, matrix: FloatArray, photo: Pair<Int, Int>): Bitmap {
         val out = Bitmap.createBitmap(cropped.width, cropped.height, Bitmap.Config.ARGB_8888)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
             if (!matrix.contentEquals(IDENTITY_MATRIX)) colorFilter = ColorMatrixColorFilter(matrix)
@@ -68,25 +69,37 @@ class EditRenderer(private val context: Context) {
         val canvas = Canvas(out)
         canvas.drawBitmap(cropped, 0f, 0f, paint)
         drawVignette(canvas, out.width, out.height, edits.adjustments.vignette)
-        drawMarkup(canvas, edits.markup, out.width, out.height)
+        drawMarkup(canvas, edits, photo.first.toFloat(), photo.second.toFloat(), out.width.toFloat(), out.height.toFloat())
         return out
     }
 
     /**
-     * Whether saving over [media] would keep everything in it that an edit should keep. Besides
-     * the formats [canOverwrite] accepts, this rules out photos that would lose something for
-     * good: a motion photo's video, the detail of one bigger than [MAX_SAVE_SIDE], and the
-     * location of one Android won't let Gallery read whole. Those are saved as a copy instead.
+     * What saving over [media] would lose that an edit should keep. Besides formats other than
+     * those [canOverwrite] accepts, it's ruled out for photos that would lose something for good:
+     * a motion photo's video, the movement of an animated one, the detail of one bigger than
+     * [MAX_SAVE_SIDE], and the location of one Android won't let Gallery read whole. Those are
+     * saved as a copy instead. An HDR photo only loses its extra brightness, so that's the user's
+     * choice.
      */
-    fun canReplace(media: Media): Boolean {
-        if (!canOverwrite(media.mimeType) || context.wholeUri(media) == null) return false
-        val size = runCatching { resolver.openInputStream(media.uri)?.use { pictureSize(it) } }.getOrNull() ?: return false
-        return max(size.first, size.second) in 1..MAX_SAVE_SIDE && readMotionVideo(resolver, media) == null
+    fun replacing(media: Media): Replacing {
+        if (!canOverwrite(media.mimeType) || context.wholeUri(media) == null) return Replacing.Never
+        return runCatching {
+            val size = openPhoto(media).use { pictureSize(it) }
+            val head = openPhoto(media).use { it.readNBytes(HEAD_BYTES) }
+            when {
+                max(size.first, size.second) !in 1..MAX_SAVE_SIDE -> Replacing.Never
+                readMotionVideo(resolver, media) != null || isAnimated(head) -> Replacing.Never
+                hasHdr(head) -> Replacing.LosesHdr
+                else -> Replacing.Whole
+            }
+        }.getOrDefault(Replacing.Never)
     }
+
+    private fun openPhoto(media: Media) = requireNotNull(resolver.openInputStream(media.uri)) { "can't open the file" }
 
     /**
      * Saves [edits] of [media] at full size (up to [MAX_SAVE_SIDE] pixels). Over the original
-     * when [asCopy] is false (the caller must already have write access, and [canReplace] must
+     * when [asCopy] is false (the caller must already have write access, and [replacing] must
      * allow it); otherwise as a new "-edited" file in the same album, or in Pictures/Edited when
      * Android won't put photos in that album's folder. The result is written to a file of
      * Gallery's own and checked before the photo library is touched, and the original is backed up
@@ -131,7 +144,7 @@ class EditRenderer(private val context: Context) {
         val target = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
             ?: error("insert refused")
         try {
-            requireNotNull(resolver.openOutputStream(target, "w")).use { out -> finished.inputStream().use { it.copyTo(out) } }
+            resolver.writeFile(target, finished)
             // Sets the date again too, or a photo with none inside it would jump to today.
             resolver.publish(target, media.takenAt)
         } catch (e: Exception) {
@@ -178,6 +191,9 @@ class EditRenderer(private val context: Context) {
 
     private companion object {
         const val MAX_SAVE_SIDE = 8192
+
+        /** How much of the start of a file is searched for what it holds besides one picture. */
+        const val HEAD_BYTES = 256 * 1024
         const val EDITED_FOLDER = "Pictures/Edited/"
         val KEPT_TAGS = listOf(
             ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED,
@@ -197,6 +213,37 @@ class EditRenderer(private val context: Context) {
         )
     }
 }
+
+/** What saving an edit over a photo would lose: nothing, its HDR, or something that rules it out. */
+enum class Replacing { Whole, LosesHdr, Never }
+
+/**
+ * Whether the picture that starts with the bytes [head] moves: an animated WebP (a flag in its
+ * header) or PNG (an "acTL" part ahead of the picture itself). Editing keeps only one still.
+ */
+fun isAnimated(head: ByteArray): Boolean {
+    fun text(at: Int) = if (at + 4 <= head.size) String(head, at, 4, Charsets.ISO_8859_1) else ""
+    if (text(0) == "RIFF" && text(8) == "WEBP") return text(12) == "VP8X" && head.size > 20 && head[20].toInt() and 0x02 != 0
+    if (text(1) != "PNG\r") return false
+    // Each part of a PNG is its length, its name, that many bytes, and a 4-byte check.
+    var at = 8L
+    while (at + 8 <= head.size) {
+        when (text(at.toInt() + 4)) {
+            "acTL" -> return true
+            "IDAT" -> return false
+        }
+        val length = (0 until 4).fold(0L) { sum, i -> sum * 256 + (head[at.toInt() + i].toInt() and 0xff) }
+        at += length + 12
+    }
+    return false
+}
+
+/**
+ * Whether the photo that starts with the bytes [head] is an Ultra HDR one: an ordinary JPEG that
+ * also carries a map of how much brighter to show each part. Its details name one of the two ways
+ * of writing that map.
+ */
+fun hasHdr(head: ByteArray): Boolean = String(head, Charsets.ISO_8859_1).let { "hdrgm:Version" in it || "urn:iso:std:iso:ts:21496" in it }
 
 /**
  * Whether an edited photo can be saved over the original: only for JPEG, PNG and WebP, the

@@ -1,5 +1,7 @@
 package app.roll.gallery.data
 
+import android.content.ContentResolver
+import java.io.SyncFailedException
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
@@ -11,11 +13,11 @@ import java.util.Collections
 import org.json.JSONObject
 
 /**
- * Writes a changed photo (an edit, or a new date) over the original without risking it. Writing over a file empties it
- * first, so a full disk or the app being stopped half way would leave neither version. A copy of
- * the original is kept in Gallery's private storage until the new one is completely written; if
- * that fails the original is put back, and if the app was stopped, [recover] does it the next time
- * Gallery opens.
+ * Writes a changed photo (an edit, or a new date) over the original without risking it. Writing
+ * over a file empties it first, so a full disk or the app being stopped half way would leave
+ * neither version. A copy of the original is kept in Gallery's private storage until the new one
+ * is completely written; if that fails the original is put back, and if the app was stopped,
+ * [recover] does it the next time Gallery opens.
  */
 class EditBackups(private val context: Context) {
     private val resolver = context.contentResolver
@@ -40,10 +42,10 @@ class EditBackups(private val context: Context) {
             }
             note.writeSynced { it.write(json.toString().toByteArray()) }
             try {
-                overwrite(media.uri, edited)
+                resolver.writeFile(media.uri, edited)
             } catch (e: Exception) {
                 // If putting it back fails too, the backup stays for recover() to try again.
-                if (runCatching { overwrite(media.uri, backup) }.isSuccess) forget(backup, note)
+                if (runCatching { resolver.writeFile(media.uri, backup) }.isSuccess) forget(backup, note)
                 throw e
             }
             forget(backup, note)
@@ -58,9 +60,15 @@ class EditBackups(private val context: Context) {
 
     /**
      * Finishes what a save that was cut short left behind: puts the original back, or, if Android
-     * no longer allows writing to it, saves it as a new "-recovered" file in the same album.
+     * no longer allows writing to it, saves it as a new "-recovered" file in the same album. Needs
+     * photo access: without it every original looks gone, and would be saved a second time.
      */
     fun recover() {
+        // Notes are removed last, so one on its own is from a save that was finished with.
+        for (note in dir.listFiles { file -> file.extension == "json" }.orEmpty()) {
+            val name = note.nameWithoutExtension
+            if (name !in busy && !File(dir, "$name.original").exists()) note.delete()
+        }
         for (backup in dir.listFiles { file -> file.extension == "original" }.orEmpty()) {
             val name = backup.nameWithoutExtension
             if (name in busy) continue
@@ -80,19 +88,8 @@ class EditBackups(private val context: Context) {
                 val uri = Uri.parse(json.getString("uri"))
                 val now = runCatching { resolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull()
                 val settled = now == json.getLong("size") || now == backup.length()
-                if (settled || runCatching { overwrite(uri, backup) }.isSuccess || saveRecovered(backup, json)) forget(backup, note)
+                if (settled || runCatching { resolver.writeFile(uri, backup) }.isSuccess || saveRecovered(backup, json)) forget(backup, note)
             }
-        }
-    }
-
-    private fun overwrite(uri: Uri, from: File) {
-        // "wt" truncates, so a smaller result doesn't leave the old file's tail behind.
-        val target = requireNotNull(resolver.openFileDescriptor(uri, "wt")) { "can't write the file" }
-        ParcelFileDescriptor.AutoCloseOutputStream(target).use { out ->
-            from.inputStream().use { it.copyTo(out) }
-            out.flush()
-            // Another app's file may be a pipe, which can't be synced.
-            runCatching { out.fd.sync() }
         }
     }
 
@@ -109,7 +106,7 @@ class EditBackups(private val context: Context) {
         }
         val target = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values) ?: return false
         return runCatching {
-            overwrite(target, backup)
+            resolver.writeFile(target, backup)
             resolver.publish(target, taken)
         }.onFailure { resolver.delete(target, null, null) }.isSuccess
     }
@@ -122,6 +119,36 @@ class EditBackups(private val context: Context) {
     private companion object {
         /** Saves under way in this process, which [recover] must leave alone. */
         val busy: MutableSet<String> = Collections.synchronizedSet(HashSet())
+    }
+}
+
+/**
+ * Fills the file at [target] with [from], in place of anything in it, and waits until it's really
+ * on the storage. Throws if it couldn't all be written.
+ */
+internal fun ContentResolver.writeFile(target: Uri, from: File) {
+    // "wt" truncates, so a smaller result doesn't leave the old file's tail behind.
+    val descriptor = requireNotNull(openFileDescriptor(target, "wt")) { "can't write the file" }
+    ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { out ->
+        from.inputStream().use { it.copyTo(out) }
+        out.flush()
+        try {
+            out.fd.sync()
+        } catch (e: SyncFailedException) {
+            // Another app's file may be a pipe, which can't be synced. Anything else is a failure.
+            if (descriptor.statSize >= 0) throw e
+        }
+    }
+}
+
+/**
+ * Deletes working files in Gallery's cache left by a save or a video that was stopped part way
+ * (photos being saved, videos being made). Only ones from before this process began ([startedAt],
+ * in milliseconds since 1970), so nothing under way is touched.
+ */
+fun clearLeftovers(cacheDir: File, startedAt: Long) {
+    for (folder in listOf("saving", "making")) {
+        File(cacheDir, folder).listFiles { file -> file.lastModified() < startedAt }.orEmpty().forEach { it.delete() }
     }
 }
 

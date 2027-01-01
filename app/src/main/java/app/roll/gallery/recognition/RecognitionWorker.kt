@@ -1,5 +1,6 @@
 package app.roll.gallery.recognition
 
+import android.util.Log
 import androidx.work.await
 import app.roll.gallery.data.AppSettings
 import kotlinx.coroutines.flow.first
@@ -37,17 +38,18 @@ import java.util.concurrent.TimeUnit
  * background: reads its text into the [TextIndex], finds its faces for the [FaceIndex], and
  * fingerprints it for searching by description in the [DescriptionIndex], whichever are turned
  * on. Faces are also checked with the description model for animals' faces ([AnimalCheck]),
- * which the face finder sometimes takes for people's. Newest photos go first. Each photo is decoded once and shared by the models that need
- * it, at a good size for text and faces, or small when only a description is needed. Only
- * the models with work left are loaded, and the cores are shared between them. Each model works through its own queue at its own pace, with a few
- * photos decoded ahead, so the quick ones aren't held up by the slow ones; each uses 2
- * processor cores, or a share of the performance cores while the phone is charging. Results are saved in
- * small batches, so stopping part way loses little, and progress is reported after each batch
- * so Settings can update its counts. It becomes a foreground job, with a notification, as
- * soon as Gallery is open (Android allows it no sooner), so Android doesn't stop it after 10
- * minutes. Android
- * runs it when its conditions are met (by default only while charging) and stops it when they
- * aren't.
+ * which the face finder sometimes takes for people's. Newest photos go first. Each photo is
+ * decoded once and shared by the models that need it, at a good size for text and faces, or small
+ * when only a description is needed. Only the models with work left are loaded, and the cores are
+ * shared between them; one that can't be loaded is left out, and the others carry on. Each model
+ * works through its own queue at its own pace, with a few photos decoded ahead, so the quick ones
+ * aren't held up by the slow ones; each uses 2 processor cores, or a share of the performance
+ * cores while the phone is charging. Results are saved in small batches, so stopping part way
+ * loses little, and progress is reported after each batch so Settings can update its counts. A
+ * photo that can't be looked at is tried again on later runs, a few times ([ScanFailures]). It
+ * becomes a foreground job, with a notification, as soon as Gallery is open (Android allows it no
+ * sooner), so Android doesn't stop it after 10 minutes. Android runs it when its conditions are
+ * met (by default only while charging) and stops it when they aren't.
  * Videos and the Locked folder are never looked at. Only one run works at a time: the regular
  * one and the one started now can both be due at once, and would do the same photos twice.
  */
@@ -78,6 +80,7 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
         val textIndex = TextIndex(context)
         val faceIndex = FaceIndex(context)
         val descriptionIndex = DescriptionIndex(context)
+        val failures = ScanFailures(context).apply { keepOnly { it in ids } }
         val knownText = if (readText) textIndex.load() else emptyMap()
         val knownFaces = if (findFaces) faceIndex.load() else emptyMap()
         val knownDescriptions = if (describe) descriptionIndex.load() else emptyMap()
@@ -88,14 +91,21 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
             descriptionIndex.rewrite(knownDescriptions.filterKeys { it in ids })
         }
 
-        fun needsText(photo: Media) = readText && knownText[photo.id]?.modifiedAt != photo.modifiedAt
-        // Photos with faces found before the animal check existed are looked at once more.
-        fun needsFaces(photo: Media) = findFaces && knownFaces[photo.id].let {
-            it == null || it.modifiedAt != photo.modifiedAt || !it.checked
+        // What can be looked for; less once a model turns out not to load.
+        var canRead = readText
+        var canFind = findFaces
+        var canDescribe = describe
+        var canCheck = findFaces
+        fun needsText(photo: Media) = canRead && knownText[photo.id]?.modifiedAt != photo.modifiedAt
+        // Photos whose faces weren't checked for animals (found before the check existed, or when
+        // it couldn't be loaded) are looked at once more, as long as they can be checked now.
+        fun needsFaces(photo: Media) = canFind && knownFaces[photo.id].let {
+            it == null || it.modifiedAt != photo.modifiedAt || (canCheck && !it.checked)
         }
-        fun needsDescription(photo: Media) = describe && knownDescriptions[photo.id]?.first != photo.modifiedAt
+        fun needsDescription(photo: Media) = canDescribe && knownDescriptions[photo.id]?.first != photo.modifiedAt
         // Newest first: those are the photos most likely to be searched for.
-        val queue = photos.filter { needsText(it) || needsFaces(it) || needsDescription(it) }.sortedByDescending { it.takenAt }
+        fun waiting() = photos.filter { needsText(it) || needsFaces(it) || needsDescription(it) }.sortedByDescending { it.takenAt }
+        var queue = waiting()
         if (queue.isEmpty()) return Result.success()
 
         // Only the models with something left to do are loaded, and the cores are shared out
@@ -109,14 +119,30 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
         val share = if (charging) (performanceCores() / active).coerceAtLeast(1) else BATTERY_THREADS
         // Reading text is the slowest, so it gets any cores left over.
         val textThreads = if (charging) (performanceCores() - share * (active - 1)).coerceAtLeast(1) else BATTERY_THREADS
-        val reader = if (textWork) Recognizers.textReader(context, textThreads) else null
-        val finder = if (faceWork) Recognizers.faceFinder(context, share) else null
-        val describer = if (describeWork) Recognizers.imageDescriber(context, share) else null
+        val reader = if (textWork) load("text reader") { Recognizers.textReader(context, textThreads) } else null
+        val finder = if (faceWork) load("face finder") { Recognizers.faceFinder(context, share) } else null
+        val describer = if (describeWork) load("describer") { Recognizers.imageDescriber(context, share) } else null
         // Faces are checked for animals with the description model: the one already loaded for
         // descriptions if there is one (it can be used from two lanes at once), else its own.
-        val checkImages = if (finder != null) describer ?: runCatching { Recognizers.imageDescriber(context, share) }.getOrNull() else null
+        val checkImages = if (finder != null) describer ?: load("describer") { Recognizers.imageDescriber(context, share) } else null
         val animalCheck = checkImages?.let { images ->
-            runCatching { Recognizers.textDescriber(context).use { AnimalCheck(images, it) } }.getOrNull()
+            load("animal check") { Recognizers.textDescriber(context).use { AnimalCheck(images, it) } }
+        }
+        fun closeModels() {
+            reader?.close()
+            finder?.close()
+            describer?.close()
+            if (checkImages !== describer) checkImages?.close()
+        }
+        canRead = reader != null
+        canFind = finder != null
+        canDescribe = describer != null
+        canCheck = animalCheck != null
+        // Without a model, photos that were only waiting for that one aren't loaded for nothing.
+        queue = waiting()
+        if (queue.isEmpty()) {
+            closeModels()
+            return Result.success()
         }
 
         val notifications = ScanNotification(context, queue.size)
@@ -146,15 +172,19 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
                 // Each model works through the photos at its own pace, so a quick one isn't
                 // held up by a slow one; each has its own few decoded photos waiting.
                 val text = reader?.let { r ->
-                    lane(lanes, { r.read(it) }) { done -> textIndex.append(done.map { (p, t) -> IndexEntry(p.id, p.modifiedAt, t.orEmpty()) }) }
+                    lane(lanes, ScanKind.Text, failures, { r.read(it) }) { done ->
+                        textIndex.append(done.map { (p, t) -> IndexEntry(p.id, p.modifiedAt, t.orEmpty()) })
+                    }
                 }
                 val faces = finder?.let { f ->
-                    lane(lanes, { bitmap -> f.find(bitmap).let { found -> animalCheck?.mark(bitmap, found) ?: found } }) { done ->
+                    lane(lanes, ScanKind.Faces, failures, { bitmap -> f.find(bitmap).let { found -> animalCheck?.mark(bitmap, found) ?: found } }) { done ->
                         faceIndex.append(done.map { (p, found) -> FaceEntry(p.id, p.modifiedAt, found.orEmpty(), checked = animalCheck != null) })
                     }
                 }
                 val fingerprints = describer?.let { d ->
-                    lane(lanes, { packFingerprint(d.describe(it)) }) { done -> descriptionIndex.append(done.map { (p, f) -> Triple(p.id, p.modifiedAt, f) }) }
+                    lane(lanes, ScanKind.Description, failures, { packFingerprint(d.describe(it)) }) { done ->
+                        descriptionIndex.append(done.map { (p, f) -> Triple(p.id, p.modifiedAt, f) })
+                    }
                 }
                 lanes.forEach { lane ->
                     lane.onBatch = {
@@ -188,14 +218,15 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
                 }
             }
         } finally {
-            reader?.close()
-            finder?.close()
-            describer?.close()
-            if (checkImages !== describer) checkImages?.close()
+            closeModels()
             notifications.cancel()
         }
         return Result.success()
     }
+
+    /** Opens a model with [open], or null if it can't be, so that the others can still work. */
+    private fun <T> load(name: String, open: () -> T): T? =
+        runCatching(open).onFailure { Log.w("Recognition", "The $name couldn't be loaded", it) }.getOrNull()
 
     /** One photo on its way to a model, with the decoded picture it shares with the others. */
     private class Scan(val photo: Media, val image: SharedBitmap)
@@ -218,12 +249,15 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
     }
 
     /**
-     * Starts a model working through its own queue: [look] runs on each photo (a failure counts
-     * as nothing found), and results are handed to [save] every [BATCH] photos and at the end,
-     * even when the work is being stopped.
+     * Starts a model working through its own queue for [kind]: [look] runs on each photo, and
+     * results are handed to [save] every [BATCH] photos and at the end, even when the work is
+     * being stopped. A photo that failed is left out, so a later run tries it again, until
+     * [failures] says to give up; then it's saved as having nothing in it (null).
      */
     private fun <T> CoroutineScope.lane(
         lanes: MutableList<Lane<*>>,
+        kind: ScanKind,
+        failures: ScanFailures,
         look: (Bitmap) -> T,
         save: (List<Pair<Media, T?>>) -> Unit,
     ): Lane<T> {
@@ -231,19 +265,24 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
         lanes += lane
         launch(Dispatchers.Default) {
             val found = ArrayList<Pair<Media, T?>>()
+            fun saveFound() {
+                // Counted as they're saved, or a run that was stopped would count twice.
+                save(found.filter { (photo, result) -> result != null || failures.failed(kind, photo.id, photo.modifiedAt) })
+                failures.save()
+                found.clear()
+            }
             try {
                 for (scan in lane.photos) {
                     val result = scan.image.bitmap?.let { runCatching { look(it) }.getOrNull() }
                     scan.image.release()
                     found += scan.photo to result
                     if (found.size >= BATCH) {
-                        save(found)
-                        found.clear()
+                        saveFound()
                         lane.onBatch()
                     }
                 }
             } finally {
-                withContext(NonCancellable) { save(found) }
+                withContext(NonCancellable) { saveFound() }
             }
         }
         return lane
@@ -272,8 +311,8 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
         val WORK_NAMES = listOf(PERIODIC, NOW)
 
         /**
-         * Makes sure the work happens for what's turned on ([readText], [findFaces], [describe]): once soon,
-         * and again every 12 hours for new photos, only while charging if [onlyWhileCharging].
+         * Makes sure the work happens for what's turned on ([readText], [findFaces], [describe]):
+         * once soon, and again every 12 hours for new photos, only while charging if [onlyWhileCharging].
          * With none of them on, it stops instead. What was found by the ones turned off is deleted.
          * [restart] is for when the settings changed: every run is stopped and waited for first,
          * so one under way can't add back what's being deleted.
@@ -289,9 +328,11 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
             val work = WorkManager.getInstance(context)
             OLD_NAMES.forEach(work::cancelUniqueWork)
             fun forget() {
-                if (!readText) TextIndex(context).clear()
-                if (!findFaces) FaceIndex(context).clear()
-                if (!describe) DescriptionIndex(context).clear()
+                val failures = ScanFailures(context)
+                if (!readText) { TextIndex(context).clear(); failures.forget(ScanKind.Text) }
+                if (!findFaces) { FaceIndex(context).clear(); failures.forget(ScanKind.Faces) }
+                if (!describe) { DescriptionIndex(context).clear(); failures.forget(ScanKind.Description) }
+                failures.save()
             }
             if (restart) {
                 WORK_NAMES.forEach { work.cancelUniqueWork(it).await() }

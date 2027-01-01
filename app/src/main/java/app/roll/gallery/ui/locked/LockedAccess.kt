@@ -1,13 +1,10 @@
 package app.roll.gallery.ui.locked
 
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.res.stringResource
-import app.roll.gallery.data.canReadLocation
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
+import app.roll.gallery.ui.LockQuestion
+import app.roll.gallery.ui.components.rememberWithLocation
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
@@ -72,51 +69,46 @@ fun SecureWindow() {
 
 /**
  * Something that moves photos into the Locked folder: Gallery copies them in, then Android asks
- * to delete the originals (unless Media management is on). If that's refused, the copies are
- * removed again. [onDone] runs once the request has been answered. Without the media location
- * permission the copies would lose where they were taken, for good once the originals go, so
- * it's asked for first, and if it's refused the user chooses whether to carry on.
+ * to delete the originals (unless Media management is on; see [LockQuestions]). If that's refused,
+ * the copies are removed again. [onStarted] runs once the copying starts. Without the media
+ * location permission the copies would lose where they were taken, for good once the originals
+ * go, so that's settled first (see [rememberWithLocation]).
  */
 @Composable
-fun rememberMoveToLocked(viewModel: GalleryViewModel, onDone: () -> Unit = {}): (List<Media>) -> Unit {
-    val context = LocalContext.current
-    var pending by remember { mutableStateOf<List<Media>?>(null) }
-    var waiting by remember { mutableStateOf<List<Media>>(emptyList()) }
-    var warning by remember { mutableStateOf(false) }
+fun rememberMoveToLocked(viewModel: GalleryViewModel, onStarted: () -> Unit = {}): (List<Media>) -> Unit {
+    val withLocation = rememberWithLocation(R.string.locked_no_location_title, R.string.locked_no_location_body, R.string.locked_no_location_go)
+    return { items ->
+        withLocation {
+            viewModel.startLocking(items)
+            onStarted()
+        }
+    }
+}
+
+/**
+ * Has Android ask to delete the originals of photos copied into the Locked folder, one question
+ * at a time, whichever screen they were moved from. Part of the whole app rather than of those
+ * screens, which may have closed by the time the copying is done.
+ */
+@Composable
+fun LockQuestions(viewModel: GalleryViewModel) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var pending by remember { mutableStateOf<LockQuestion?>(null) }
     val request = rememberRequestLauncher { agreed ->
         pending?.let { viewModel.finishLocking(it, deleted = agreed) }
         pending = null
-        onDone()
     }
-    val move: (List<Media>) -> Unit = { items ->
-        viewModel.startLocking(items) { originals, copies ->
-            pending = copies
-            request(viewModel.deleteRequest(originals))
-        }
-    }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) move(waiting) else warning = true
-    }
-    if (warning) {
-        AlertDialog(
-            onDismissRequest = { warning = false },
-            title = { Text(stringResource(R.string.locked_no_location_title)) },
-            text = { Text(stringResource(R.string.locked_no_location_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    warning = false
-                    move(waiting)
-                }) { Text(stringResource(R.string.locked_no_location_go)) }
-            },
-            dismissButton = { TextButton(onClick = { warning = false }) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
-    return { items ->
-        if (context.canReadLocation()) {
-            move(items)
-        } else {
-            waiting = items
-            permission.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
+    LaunchedEffect(viewModel, lifecycle) {
+        viewModel.lockQuestions.collect { question ->
+            // Android may not show a question from an app that isn't in front.
+            lifecycle.withResumed {
+                pending = question
+                runCatching { request(question.requests) }.onFailure {
+                    pending = null
+                    viewModel.finishLocking(question, deleted = false)
+                }
+            }
+            question.over.join()
         }
     }
 }

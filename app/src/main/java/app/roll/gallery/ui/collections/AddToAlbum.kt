@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.collections
 
+import app.roll.gallery.ui.components.rememberWithLocation
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,8 +60,9 @@ import coil3.compose.AsyncImage
 
 /**
  * Something that moves or copies photos into a folder, asking for write access first when
- * moving (Android requires it for files Gallery didn't make). [onDone] runs once the work has
- * been started, or straight away for a copy.
+ * moving (Android requires it for files Gallery didn't make), and for copying making sure the
+ * copies can keep where they were taken (see [rememberWithLocation]). [onDone] runs once the work
+ * has been started.
  */
 @Composable
 fun rememberAlbumTransfer(viewModel: GalleryViewModel, onDone: () -> Unit): (List<Media>, String, Boolean) -> Unit {
@@ -71,10 +73,13 @@ fun rememberAlbumTransfer(viewModel: GalleryViewModel, onDone: () -> Unit): (Lis
         if (agreed) viewModel.move(items, path)
         onDone()
     }
+    val withLocation = rememberWithLocation(R.string.copy_no_location_title, R.string.copy_no_location_body, R.string.copy_no_location_go)
     return { items, path, copy ->
         if (copy) {
-            viewModel.copy(items, path)
-            onDone()
+            withLocation {
+                viewModel.copy(items, path)
+                onDone()
+            }
         } else {
             pending = items to path
             request(viewModel.writeRequest(items))
