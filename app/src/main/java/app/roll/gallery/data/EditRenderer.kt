@@ -32,6 +32,13 @@ class EditRenderer(private val context: Context) {
     /** [media] at the size the editor works on: about a screenful, or more of the length of a long screenshot, which would be a blur. */
     fun decodePreview(media: Media): Bitmap = decode(media) { w, h -> fitScale(w, h, PREVIEW_SIDE, longest = PREVIEW_SIDE * 2) }
 
+    /** [media] big enough to fill [width] × [height] once it's cut to that shape, however long and narrow it is. */
+    fun decodeToFill(media: Media, width: Float, height: Float): Bitmap =
+        decode(media) { w, h -> minOf(maxOf(width / w, height / h) * 1.1f, saveScale(w, h, media.mimeType)) }
+
+    /** [media] at a size to find text and faces in: see [readScale]. */
+    fun decodeToRead(media: Media, maxSide: Int): Bitmap = decode(media) { w, h -> readScale(w, h, maxSide) }
+
     /** [media] decoded upright, shrunk by what [scale] makes of its width and height. */
     private fun decode(media: Media, scale: (Int, Int) -> Float): Bitmap {
         val source = ImageDecoder.createSource(resolver, media.uri)
@@ -260,6 +267,17 @@ fun fitScale(width: Int, height: Int, side: Int, longest: Int): Float {
  */
 fun saveScale(width: Int, height: Int, mimeType: String): Float =
     fitScale(width, height, side = 8192, longest = if (mimeType.equals("image/webp", ignoreCase = true)) 16_000 else 32_000)
+
+/** Whether a [width] × [height] picture is long and narrow, like a scrolling screenshot or a panorama. */
+fun isLong(width: Int, height: Int): Boolean = max(width, height) > 3 * minOf(width, height) && minOf(width, height) > 0
+
+/**
+ * How much to shrink a [width] × [height] photo to read the text in it, 1 for not at all: to at most
+ * [side] on its longer side, except that a long screenshot keeps enough width for its writing to be
+ * read, a piece at a time.
+ */
+fun readScale(width: Int, height: Int, side: Int): Float =
+    if (height > width && isLong(width, height)) minOf(1f, 720f / width, 12_000f / height) else fitScale(width, height, side, longest = side)
 
 /** What saving an edit over a photo would lose: nothing, its HDR, or something that rules it out. */
 enum class Replacing { Whole, LosesHdr, Never }

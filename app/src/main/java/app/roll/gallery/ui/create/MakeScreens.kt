@@ -1,5 +1,9 @@
 package app.roll.gallery.ui.create
 
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import app.roll.gallery.data.videoLength
 import app.roll.gallery.data.inOrder
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.selection.selectable
@@ -420,7 +424,12 @@ fun VideoMakerScreen(viewModel: GalleryViewModel, items: List<Media>, onBack: ()
     }
     val pickMusic = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) music = uri }
     val making by viewModel.making.collectAsStateWithLifecycle()
-    val totalMs = items.sumOf { if (it.isVideo) it.durationMs else photoMs }
+    // Worked out for the few clips that don't say how long they are.
+    val lengths by produceState(emptyMap<Long, Long>(), items) {
+        val unknown = items.filter { it.isVideo && it.durationMs <= 0 }
+        if (unknown.isNotEmpty()) value = withContext(Dispatchers.IO) { unknown.associate { it.id to videoLength(context, it) } }
+    }
+    val totalMs = items.sumOf { if (it.isVideo) lengths[it.id] ?: it.durationMs else photoMs }
     BackHandler(enabled = making != null) { viewModel.cancelMaking() }
     MakingDialog(making, viewModel::cancelMaking)
     Scaffold(

@@ -66,4 +66,18 @@ class OcrMathTest {
     fun charactersEndWithSpace() {
         assertEquals(listOf("0", "1", "a", " "), readerCharacters("0\r\n1\na\n\n"))
     }
+
+    @Test
+    fun everyLineOfALongScreenshotBelongsToOneSection() {
+        assertEquals(listOf(TextSection(0, 2000, 0f, 2000f)), textSections(1000, 2000))
+        val sections = textSections(720, 10_000)
+        assertEquals(0, sections.first().top)
+        assertEquals(10_000, sections.last().bottom)
+        for (line in 0 until 10_000) {
+            val owner = sections.single { line + 0.5f >= it.from && line + 0.5f < it.until }
+            // A line up to 100 pixels high is whole in the one it belongs to.
+            org.junit.Assert.assertTrue(owner.top == 0 || line - 50 >= owner.top)
+            org.junit.Assert.assertTrue(owner.bottom == 10_000 || line + 50 <= owner.bottom)
+        }
+    }
 }

@@ -1,5 +1,8 @@
 package app.roll.gallery.ui.viewer
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import app.roll.gallery.data.videoLength
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.media3.common.PlaybackException
 import androidx.compose.foundation.background
@@ -173,6 +176,13 @@ fun VideoPage(
     var firstFrame by remember(player) { mutableStateOf(false) }
     var position by remember(player) { mutableLongStateOf(0L) }
     var duration by remember(player) { mutableLongStateOf(media.durationMs) }
+    // Some videos don't say how long they are, and the player doesn't know either.
+    if (active && media.durationMs <= 0) {
+        LaunchedEffect(media.id) {
+            val length = withContext(Dispatchers.IO) { videoLength(context, media) }
+            if (duration <= 0) duration = length
+        }
+    }
     var aspect by remember(media.id) {
         mutableFloatStateOf(if (media.width > 0 && media.height > 0) media.width.toFloat() / media.height else 16f / 9f)
     }

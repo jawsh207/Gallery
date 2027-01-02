@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.search
 
+import androidx.compose.foundation.layout.heightIn
 import app.roll.gallery.data.isName
 import androidx.compose.runtime.produceState
 import app.roll.gallery.data.DayFinder
@@ -198,7 +199,7 @@ private fun SearchField(
     onSearch: () -> Unit,
     modifier: Modifier,
 ) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.searchBar, modifier = modifier.height(56.dp)) {
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.searchBar, modifier = modifier.heightIn(min = 56.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.padding(start = 4.dp)) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back))

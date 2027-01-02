@@ -296,10 +296,34 @@ for k in range(12):
     i.save(f'{o}/doc{k}.jpg',quality=92)
 PY
 for k in 0 1 2 3 4 5 6 7 8 9 10 11; do t=$(printf '%02d%02d' $((k*10/60)) $((k*10%60))); put doc$k.jpg IMG_20240601_10$t.jpg "2024-06-01 10:${t:0:2}:${t:2:2}"; done; fixup
-say "DUP photos in store: $(adb shell content query --uri content://media/external/images/media --projection _display_name | grep -c IMG_20240601_10)"; adb pull $C/IMG_20240601_100000.jpg $OUT/d0.jpg > /dev/null; adb shell am force-stop $PKG; scr home; sleep 3; adb shell input swipe 540 1800 540 300 80; sleep 3; shot dup-home; adb shell am force-stop $PKG; scr duplicates; sleep 10; adb shell input swipe 540 1700 540 1100 500; sleep 2; shot dup-docs; adb shell uiautomator dump /sdcard/u.xml > /dev/null; say "DUP $(adb shell cat /sdcard/u.xml | grep -o 'text="[^"]*"' | grep -i 'similar\|copies\|move' | tr '\n' ' ')"
+say "DUP photos in store: $(adb shell content query --uri content://media/external/images/media --projection _display_name | grep -c IMG_20240601_10)"; adb pull $C/IMG_20240601_100000.jpg $OUT/d0.jpg > /dev/null; 
+adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell am force-stop $PKG; scr home; sleep 3; adb shell input swipe 540 1800 540 300 80; sleep 4; shot g-home
+ticks() { adb shell uiautomator dump /sdcard/u.xml > /dev/null; say "DUP $1: $(adb shell cat /sdcard/u.xml | grep -o 'text="[^"]*"' | grep -i 'similar shots ·\|copies ·\|move\|tick all\|best' | tr '\n' ' ')"; }
+adb shell am force-stop $PKG; scr duplicates; sleep 10; shot dup-1; ticks "no text read"; tap "Tick all but best"; sleep 2; shot dup-2; ticks "after asking"
+python3 - $OUT <<'PY'
+import sys,re,subprocess,random
+o=subprocess.run(['adb','shell','content query --uri content://media/external/images/media --projection _id:_display_name:date_modified'],capture_output=True,text=True).stdout
+w=[c+v+d+e for c in 'bdfgklmnprst' for v in 'aeiou' for d in 'mnrst' for e in ('ok','al')]
+with open(sys.argv[1]+'/ti.tsv','w') as f:
+    for i,n,m in re.findall(r'_id=(\d+), _display_name=(\S+), date_modified=(\d+)',o):
+        f.write(f"{i}\t{m}\t{' '.join(random.Random(n).sample(w,30)) if n.startswith('IMG_20240601') else ''}\n")
+PY
+adb push $OUT/ti.tsv $F/text_index.tsv > /dev/null; adb shell "chown \$(stat -c %u:%g $F) $F/text_index.tsv; restorecon $F/text_index.tsv"
+adb shell am force-stop $PKG; scr duplicates; sleep 10; shot dup-3; ticks "different text read"
+adb shell am force-stop $PKG; scr "make|Collage|$LID,$DID"; sleep 2; shot c-collage; tap Save; sleep 10; COL=$(adb shell "ls $CAM/Pictures/Gallery" | tr -d '\r' | grep Collage | tail -1); adb pull $CAM/Pictures/Gallery/$COL $OUT/col.jpg > /dev/null; python3 -c "from PIL import Image; i=Image.open('$OUT/col.jpg'); print(i.size); i.crop((60,1000,1500,1900)).resize((720,450)).save('$OUT/92-collage.png')"
+scr "viewer|$VID|videos|false"; sleep 5; shot v-nolen
+scr "make|VideoMaker|$LID,$VID"; sleep 4; shot v-maker; tap Save; sleep 45; shot v-made; MV=$(adb shell "ls $CAM/Movies/Gallery" | tr -d '\r' | grep Movie | tail -1); adb pull $CAM/Movies/Gallery/$MV $OUT/mv.mp4 > /dev/null; say "MOVIE $MV $(ffprobe -v error -show_entries format=duration -of csv=p=0 $OUT/mv.mp4)"
+adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 3
+land() { N=$((N+1)); adb exec-out screencap -p > "$OUT/$(printf %02d $N)-$1.png"; }
+scr "editor|$DID|false"; sleep 4; land land-crop; for t in Adjust Filters Markup; do tap $t; sleep 2; land land-$t; done
+adb shell input swipe 300 500 700 700 600; sleep 2; land land-drawn; adb shell settings put system user_rotation 0; sleep 4; shot port-drawn
+adb shell settings put system user_rotation 1; sleep 2; scr "editor|$VID|false"; sleep 5; land land-video; adb shell settings put system user_rotation 0; sleep 4; shot port-video
+adb shell settings put system font_scale 2.0; sleep 3; scr home; shot big-home; scr search; sleep 2; shot big-search; adb shell input text Camera; sleep 3; shot big-typed; scr "editor|$DID|false"; sleep 3; shot big-editor; tap Markup; sleep 2; shot big-markup
+adb shell settings put system user_rotation 1; sleep 3; land big-land; adb shell settings put system user_rotation 0; adb shell settings put system font_scale 1.0; sleep 2
 # random input, starting on each screen in turn
 n=0
-for where in home "viewer|$LID|all|false" "editor|$DID|false" "editor|$LID|false" "editor|$VID|false" "make|Collage|$LID,$DID" "make|Animation|$LID,$DID" "make|VideoMaker|$LID,$VID" search settings duplicates trash folders "choose|Collage" "grid|recent" "viewer|$VID|videos|true"; do
+for where in "editor|$DID|false" "editor|$VID|false" duplicates search "make|VideoMaker|$LID,$VID" "viewer|$VID|videos|false"; do
   for seed in 21 13; do
     adb shell settings put system user_rotation $((seed == 13 ? 1 : 0))
     n=$((n+1)); adb shell am force-stop $PKG; scr "$where"

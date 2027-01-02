@@ -50,7 +50,7 @@ class CreationWriter(private val context: Context) {
             val r = cellRect(cell, width.toFloat(), height.toFloat(), gapPx)
             val target = RectF(r[0], r[1], r[2], r[3])
             // Loaded just big enough for its cell, so nine photos don't each arrive full size.
-            val bitmap = renderer.decode(photo, (maxOf(target.width(), target.height()) * 1.5f).roundToInt().coerceAtLeast(64))
+            val bitmap = renderer.decodeToFill(photo, target.width(), target.height())
             val crop = centreCrop(bitmap.width, bitmap.height, target.width(), target.height())
             canvas.save()
             canvas.clipPath(Path().apply { addRoundRect(target, radius, radius, Path.Direction.CW) })

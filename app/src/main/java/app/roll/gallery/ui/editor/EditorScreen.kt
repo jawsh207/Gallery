@@ -1,5 +1,10 @@
 package app.roll.gallery.ui.editor
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import app.roll.gallery.ui.components.CompactText
 import androidx.compose.runtime.saveable.Saver
 import app.roll.gallery.data.encodeEdits
 import app.roll.gallery.data.decodeEdits
@@ -275,52 +280,13 @@ fun EditorScreen(
             else -> confirmLeave = true
         }
     }
+    val beside = controlsBeside()
     SystemBarsVisible(true)
     BackHandler(onBack = leave)
 
     GalleryTheme(darkTheme = true) {
-        Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = leave, enabled = !saving) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel), tint = Color.White) }
-                Spacer(Modifier.weight(1f))
-                Box {
-                    Button(
-                        onClick = { if (overwrite) saveMenu = true else finishSave(true) },
-                        enabled = !edits.isUnchanged && !saving && source != null,
-                        modifier = Modifier.padding(end = 8.dp),
-                    ) { Text(stringResource(if (overwrite) R.string.save else R.string.save_copy)) }
-                    DropdownMenu(expanded = saveMenu, onDismissRequest = { saveMenu = false }) {
-                        val hdr = replacing == Replacing.LosesHdr
-                        if (!hdr) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.save)) },
-                                onClick = {
-                                    saveMenu = false
-                                    saveOver()
-                                },
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.save_copy)) },
-                            onClick = {
-                                saveMenu = false
-                                finishSave(true)
-                            },
-                        )
-                        if (hdr) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.save_over)) },
-                                onClick = {
-                                    saveMenu = false
-                                    confirmNoHdr = true
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val picture: @Composable (Modifier) -> Unit = { place ->
+            Box(place, contentAlignment = Alignment.Center) {
                 val image = turned
                 when {
                     cantOpen -> Text(stringResource(R.string.edit_cant_open), color = Color.White)
@@ -359,7 +325,8 @@ fun EditorScreen(
                     )
                 }
             }
-
+        }
+        val tools: @Composable () -> Unit = {
             Box(Modifier.fillMaxWidth().height(176.dp), contentAlignment = Alignment.Center) {
                 when (tab) {
                     EditTab.Crop -> CropTools(
@@ -421,7 +388,7 @@ fun EditorScreen(
                         onClick = { tab = entry },
                         shape = SegmentedButtonDefaults.itemShape(index, EditTab.entries.size),
                     ) {
-                        Text(
+                        CompactText(
                             stringResource(
                                 when (entry) {
                                     EditTab.Crop -> R.string.edit_crop
@@ -433,6 +400,60 @@ fun EditorScreen(
                         )
                     }
                 }
+            }
+        }
+        Column(Modifier.fillMaxSize().background(Color.Black).displayCutoutPadding().statusBarsPadding().navigationBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = leave, enabled = !saving) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel), tint = Color.White) }
+                Spacer(Modifier.weight(1f))
+                Box {
+                    Button(
+                        onClick = { if (overwrite) saveMenu = true else finishSave(true) },
+                        enabled = !edits.isUnchanged && !saving && source != null,
+                        modifier = Modifier.padding(end = 8.dp),
+                    ) { Text(stringResource(if (overwrite) R.string.save else R.string.save_copy)) }
+                    DropdownMenu(expanded = saveMenu, onDismissRequest = { saveMenu = false }) {
+                        val hdr = replacing == Replacing.LosesHdr
+                        if (!hdr) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.save)) },
+                                onClick = {
+                                    saveMenu = false
+                                    saveOver()
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.save_copy)) },
+                            onClick = {
+                                saveMenu = false
+                                finishSave(true)
+                            },
+                        )
+                        if (hdr) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.save_over)) },
+                                onClick = {
+                                    saveMenu = false
+                                    confirmNoHdr = true
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (beside) {
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    picture(Modifier.weight(1f).fillMaxHeight())
+                    Column(
+                        Modifier.width(CONTROLS_WIDTH).fillMaxHeight().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.Center,
+                    ) { tools() }
+                }
+            } else {
+                picture(Modifier.weight(1f).fillMaxWidth())
+                tools()
             }
         }
 

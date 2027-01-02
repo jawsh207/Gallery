@@ -84,4 +84,32 @@ class DuplicatesTest {
         assertEquals(true, left.keep in left.items)
         assertEquals(emptyList<DuplicateGroup>(), stillThere(listOf(group), setOf(1)))
     }
+
+    @Test
+    fun differentPagesArentSimilar() {
+        val one = "Invoice 4471 for window repairs, due the 12th of March. Hill Glazing, 14 Harbour Road."
+        val other = "Dear Ms Novak, your appointment at the eye clinic is on Tuesday at 9:30. Bring your glasses."
+        val again = "Invoice 4471 for wlndow repairs, due the 12th of March Hill Glazing 14 Harbour Rood"
+        org.junit.Assert.assertTrue(differentWriting(one, other))
+        org.junit.Assert.assertFalse(differentWriting(one, again))
+        // Too little to go by, or nothing read yet.
+        org.junit.Assert.assertFalse(differentWriting("Exit", "Main street"))
+        org.junit.Assert.assertFalse(differentWriting(one, null))
+        val a = testMedia(1, at(2026, 1, 1)).copy(sizeBytes = 100)
+        val b = testMedia(2, at(2026, 1, 1) + 10_000).copy(sizeBytes = 200)
+        val hashes = mapOf(1L to 0L, 2L to 0L)
+        assertEquals(emptyList<DuplicateGroup>(), findDuplicates(listOf(b, a), hashes, text = { if (it.id == 1L) one else other }) { null })
+        assertEquals(1, findDuplicates(listOf(b, a), hashes, text = { if (it.id == 1L) one else again }) { null }.size)
+    }
+
+    @Test
+    fun onlyCopiesAreTickedUnasked() {
+        val a = testMedia(1)
+        val b = testMedia(2)
+        val c = testMedia(3)
+        val d = testMedia(4)
+        val groups = listOf(DuplicateGroup(DuplicateKind.Exact, listOf(a, b), a), DuplicateGroup(DuplicateKind.Similar, listOf(c, d), c))
+        assertEquals(setOf(2L), tickedForTrash(groups, emptyMap()))
+        assertEquals(setOf(1L, 4L), tickedForTrash(groups, mapOf(1L to true, 2L to false, 4L to true)))
+    }
 }

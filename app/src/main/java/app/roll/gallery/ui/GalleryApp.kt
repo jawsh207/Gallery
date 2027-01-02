@@ -1,5 +1,6 @@
 package app.roll.gallery.ui
 
+import app.roll.gallery.ui.components.CompactText
 import app.roll.gallery.ui.components.BusyPill
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
@@ -466,7 +467,7 @@ private fun Home(
                                 tab = entry
                             },
                             icon = { Icon(if (tab == entry) entry.selectedIcon else entry.icon, contentDescription = null) },
-                            label = { Text(stringResource(entry.label)) },
+                            label = { CompactText(stringResource(entry.label)) },
                         )
                     }
                 }

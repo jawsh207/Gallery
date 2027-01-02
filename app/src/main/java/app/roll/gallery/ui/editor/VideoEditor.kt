@@ -1,5 +1,7 @@
 package app.roll.gallery.ui.editor
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -157,26 +159,14 @@ fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> 
     }
 
     val leave: () -> Unit = { if (edits.isUnchanged) onClose() else confirmLeave = true }
+    val beside = controlsBeside()
     SystemBarsVisible(true)
     BackHandler(enabled = making == null, onBack = leave)
     BackHandler(enabled = making != null) { viewModel.cancelMaking() }
 
     GalleryTheme(darkTheme = true) {
-        Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = leave) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel), tint = Color.White) }
-                Spacer(Modifier.weight(1f))
-                Button(
-                    onClick = {
-                        playing = false
-                        withLocation { viewModel.saveVideoEdits(media, edits) { if (it) onClose() } }
-                    },
-                    enabled = !edits.isUnchanged && making == null,
-                    modifier = Modifier.padding(end = 8.dp),
-                ) { Text(stringResource(R.string.save_copy)) }
-            }
-
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+        val picture: @Composable (Modifier) -> Unit = { place ->
+            BoxWithConstraints(place.padding(16.dp), contentAlignment = Alignment.Center) {
                 val turns = ((edits.quarterTurns % 4) + 4) % 4
                 val sideways = turns % 2 == 1
                 val videoRatio = media.width.toFloat().coerceAtLeast(1f) / media.height.toFloat().coerceAtLeast(1f)
@@ -200,7 +190,8 @@ fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> 
                     CropShade(shownRatio, edits.crop)
                 }
             }
-
+        }
+        val tools: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { playing = !playing }) {
                     Icon(
@@ -235,7 +226,8 @@ fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> 
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
             Column(
-                Modifier.fillMaxWidth().height(150.dp).verticalScroll(rememberScrollState()),
+                // Beside the picture, all the controls scroll together.
+                if (beside) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().height(150.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 ChipRow(VideoCrop.entries, edits.crop, { stringResource(cropName(it)) }) { edits = edits.copy(crop = it) }
@@ -246,7 +238,33 @@ fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> 
                 }
             }
         }
+        Column(Modifier.fillMaxSize().background(Color.Black).displayCutoutPadding().statusBarsPadding().navigationBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = leave) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel), tint = Color.White) }
+                Spacer(Modifier.weight(1f))
+                Button(
+                    onClick = {
+                        playing = false
+                        withLocation { viewModel.saveVideoEdits(media, edits) { if (it) onClose() } }
+                    },
+                    enabled = !edits.isUnchanged && making == null,
+                    modifier = Modifier.padding(end = 8.dp),
+                ) { Text(stringResource(R.string.save_copy)) }
+            }
 
+            if (beside) {
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    picture(Modifier.weight(1f).fillMaxHeight())
+                    Column(
+                        Modifier.width(CONTROLS_WIDTH).fillMaxHeight().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.Center,
+                    ) { tools() }
+                }
+            } else {
+                picture(Modifier.weight(1f).fillMaxWidth())
+                tools()
+            }
+        }
         making?.let { progress ->
             AlertDialog(
                 onDismissRequest = {},
