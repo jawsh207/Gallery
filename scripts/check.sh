@@ -267,9 +267,12 @@ put nolen.webm nolen.webm '2024-05-14 10:00:00'; fixup; adb shell mkdir -p $CAM/
 adb logcat -c
 LID=$(mid LONGSHOT.png); DID=$(mid dark.jpg); VID=$(vid nolen.webm); say "ids $LID $DID $VID"
 say "T6 length Android has: $(q video duration nolen.webm)"
+adb shell settings put secure immersive_mode_confirmations confirmed; adb shell am force-stop $PKG
 # the viewer, zoomed
 scr "viewer|$LID|all|false"; sleep 3; adb shell input tap 540 1000; sleep 2; shot t2-view
-adb shell "input tap 540 1000; input tap 540 1000"; sleep 3; shot t2-zoomed
+adb shell "input tap 540 1000 & sleep 0.12; input tap 540 1000"; sleep 3; shot t2-zoomed; cp $OUT/$(printf %02d $N)-t2-zoomed.png $OUT/z.png; python3 -c "
+from PIL import Image
+Image.open('$OUT/z.png').convert('RGB').crop((300,1000,780,1900)).save('$OUT/90-crop.png')"
 # crop on the long one
 scr "editor|$LID|false"; sleep 5; shot t1-open
 adb shell uiautomator dump /sdcard/u.xml > /dev/null
@@ -287,17 +290,7 @@ adb shell input swipe $X2 $Y2 $((X2-3)) $((Y2-250)) 600; sleep 2; shot t1-corner
 adb shell input swipe $(( (X1+X2)/2 )) $(( (Y1+Y2)/2 )) $(( (X1+X2)/2 )) $(( (Y1+Y2)/2+120 )) 600; sleep 3; shot t1-moved
 say "T1 running before: $P after: $(adb shell pidof $PKG) crashes $(adb logcat -d -b crash | grep -c "Process: $PKG")"; adb logcat -d -b crash | grep -m3 "Exception\|dragCrop" | while read l; do say "T1 $l"; done
 # what's saved of the long one
-adb shell am force-stop $PKG; scr "editor|$LID|false"; sleep 5; tap Filters; sleep 2; tap Mono; sleep 2; tap matching '^save'; sleep 2; tap "Save as copy"; sleep 12; E=$(cam 'LONGSHOT-edited'); adb pull $C/$E $OUT/le.png > /dev/null; say "T3 original 1080x15000, saved copy: $(python3 -c "from PIL import Image; print(Image.open('$OUT/le.png').size)")"
-# hold to compare after Enhance
-scr "editor|$DID|false"; sleep 4; tap Adjust; sleep 2; shot t4-before; tap Enhance; sleep 3; shot t4-enhanced
-adb shell input swipe 540 900 540 900 2500 & sleep 1.2; adb exec-out screencap -p > $OUT/hold.png; wait
-say "T4 middle grey: $(for f in $OUT/*t4-before.png $OUT/*t4-enhanced.png $OUT/hold.png; do python3 -c "from PIL import Image; print(Image.open('$f').convert('L').getpixel((540,900)))"; done | tr '\n' ' ')"
-# a file from another app
-U=content://com.android.externalstorage.documents/document/primary%3ADownload%2F
-adb shell am force-stop $PKG; adb shell am start -W -a android.intent.action.VIEW -d "${U}old.jpg" -t image/jpeg --grant-read-uri-permission -n $PKG/.MainActivity 2>&1 | tail -2; sleep 7; shot t5-photo
-adb shell am force-stop $PKG; adb shell am start -W -a android.intent.action.VIEW -d "${U}clip.mp4" -t video/mp4 --grant-read-uri-permission -n $PKG/.MainActivity > /dev/null; sleep 7; shot t5-video; tap matching '^(info|details)$'; sleep 3; shot t5-info
-# a video with no known length
-adb shell am force-stop $PKG; scr "editor|$VID|false"; sleep 4; shot t6-a; sleep 3; shot t6-b
+adb shell am force-stop $PKG; scr "editor|$LID|false"; sleep 5; tap Filters; sleep 2; tap Vivid; sleep 2; shot t3-look; tap matching '^save'; sleep 2; tap "Save as copy"; sleep 12; E=$(cam 'LONGSHOT-edited'); adb pull $C/$E $OUT/le.png > /dev/null; say "T3 original 1080x15000, saved copy: $(python3 -c "from PIL import Image; print(Image.open('$OUT/le.png').size)")"
 say "crashes: $(adb logcat -d -b crash | grep -c "Process: $PKG")"; adb logcat -d -b crash | head -40
 python3 - "$OUT" <<'PY'
 import sys,glob,base64,io
