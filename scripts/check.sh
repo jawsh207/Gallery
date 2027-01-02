@@ -238,18 +238,50 @@ put() { adb push $OUT/$1 $C/$2 > /dev/null; adb shell touch -d "$3" $C/$2; }
 tagof() { rm -f $OUT/t.jpg; adb pull $C/$1 $OUT/t.jpg > /dev/null 2>&1; python3 -c "
 import sys; from PIL import Image
 e=Image.open('$OUT/t.jpg').getexif().get_ifd(0x8769); print([ascii(e.get(k)) for k in (36867,36881)])" 2>&1 | tail -1; }
-put nozone.jpg nozone2.jpg '2024-03-04 12:00:00'; fixup; launch
-# D. Dotting an i.
-scr "editor|$(mid nozone2.jpg)|false"; tap Markup; sleep 2; adb shell input tap 540 900; sleep 1; adb shell input tap 400 1000; sleep 2; shot d-dots
-adb shell input tap 540 1300; python3 - "$OUT" <<'PY' | while read -r l; do say "D $l"; done
+vid() { q video _id $1 | grep -o '_id=[0-9]*' | cut -d= -f2 | head -1; }
+python3 - "$OUT" <<'PY'
+import sys
+from PIL import Image
+o=sys.argv[1]; i=Image.new('RGB',(1600,1000),(220,30,30)); i.paste((30,30,220),(800,0,1600,1000)); e=i.getexif(); e[274]=6; i.save(o+'/turned.jpg',quality=95,exif=e)
+PY
+put silent.mp4 silent.mp4 '2024-03-04 12:00:00'; put sound.mp4 sound.mp4 '2024-03-04 12:00:10'
+ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=1280x720:rate=30:duration=90 -pix_fmt yuv420p -c:v libx264 -preset ultrafast $OUT/long.mp4
+python3 -c "
+import struct;n=900*1024*1024
+f=open('$OUT/long.mp4','ab');f.write(struct.pack('>I',n)+b'free');f.truncate(f.tell()+n-8)"
+put long.mp4 long.mp4 '2024-03-04 12:00:20'
+put nozone.jpg DSC_0001.jpg "$(adb shell date +%Y-%m-%d | tr -d '\r')"; put nozone.jpg DSC_0002.jpg '2024-03-04'; put wa0.jpg red.jpg '2024-03-05'; put wa1.jpg green.jpg '2024-03-06'; put turned.jpg turned.jpg '2024-03-07'; fixup; sleep 5
+# T5 a date with no time zone, in a file copied today
+say "T5 copied camera photo: $(q images datetaken:date_modified DSC_0001.jpg) $(tagof DSC_0001.jpg)"; scr "viewer|$(mid DSC_0001.jpg)|all|false"; shot t5
+# T1 speeding up a clip with and without sound
+for v in sound silent; do launch; scr "editor|$(vid $v.mp4)|false"; tap matching '^2(\.0)?×$'; sleep 1; tap "Save as copy"; sleep 35; shot t1-$v; say "T1 $v: [$(adb shell ls $C | tr -d '\r' | grep "$v-edited" | tr '\n' ' ')]"; done
+adb logcat -d | grep -iE "ExportException|Transformer.*(error|stuck|Muxer)" | tail -3 | cut -c1-250 | while read -r l; do say "T1 log $l"; done
+# T2 a widget tapped while a movie is made
+launch; scr "make|VideoMaker|$(vid long.mp4),$(vid sound.mp4)"; tap Save; sleep 8; shot t2-making; say "T2 service before: $(adb shell dumpsys activity services $PKG | grep -c MakingService)"; scr "grid|favorites"; sleep 5; say "T2 service after: $(adb shell dumpsys activity services $PKG | grep -c MakingService)"; sleep 60; say "T2 movies: [$(adb shell ls $CAM/Movies/Gallery 2>/dev/null | tr -d '\r' | tr '\n' ' ')]"; shot t2-after
+# T3 a turned photo as wallpaper
+launch; scr "viewer|$(mid turned.jpg)|all|false"; shot t3-viewer; tap "More options"; sleep 1; tap "Set as wallpaper"; sleep 2; tap matching '^home screen$'; sleep 8; adb shell input keyevent HOME; sleep 4; shot t3-home
+python3 - "$OUT" <<'PY' | while read -r l; do say "T3 $l"; done
 import sys,glob
 from PIL import Image
-i=Image.open(glob.glob(sys.argv[1]+'/*d-dots.png')[0]).convert('RGB'); bg=i.getpixel((700,700)); print(i.size,'photo',bg)
-for x,y in ((540,900),(400,1000),(800,1200)):
-    n=sum(sum(abs(p-q) for p,q in zip(i.getpixel((a,b)),bg))>60 for a in range(x-25,x+26) for b in range(y-25,y+26)); print((x,y),'pixels changed',n,'centre',i.getpixel((x,y)))
+i=Image.open(glob.glob(sys.argv[1]+'/*t3-home.png')[0]).convert('RGB'); w,h=i.size
+for n,(x,y) in dict(topleft=(60,h//4),topright=(w-60,h//4),bottomleft=(60,h*2//3),bottomright=(w-60,h*2//3)).items(): print(n,i.getpixel((x,y)))
 PY
-say "sql: $(adb logcat -d | grep -c 'FATAL EXCEPTION')"
-# 7. Tapping the video notification comes back to the same screen.
+# T8 back from the maker
+launch; scr "choose|Collage"; adb shell input tap 135 560; sleep 1; adb shell input tap 405 560; sleep 1; shot t8-chosen; tap Done; sleep 4; shot t8-maker; adb shell input keyevent BACK; sleep 4; shot t8-back
+# T6 an album whose name starts with a dot
+launch; scr "newalbum|.trip"; adb shell input tap 135 560; sleep 1; tap Done; sleep 2; tap Move; sleep 3; tap matching '^(allow|ok)$'; sleep 7; say "T6: $(adb shell "ls -a $CAM/Pictures; find $CAM -path '*trip*'" | tr -d '\r' | tr '\n' ' ')"; shot t6
+# T7 locking a big video twice over
+launch; scr "viewer|$(vid long.mp4)|all|false"; for k in 1 2; do adb shell input tap 1010 220; sleep 1; tap matching "Move to Locked folder"; done; sleep 15; tap matching '^(allow|delete|ok)$'; sleep 8; tap matching '^(allow|delete|ok)$'; sleep 10; shot t7; say "T7 locked: $(locked)"
+# T9 saving over a photo with no time zone, handed over by another app
+launch; adb shell am start -W -f 0x10008000 --grant-read-uri-permission --grant-write-uri-permission -n $PKG/.MainActivity -a android.intent.action.EDIT -t image/jpeg -d content://media/external/images/media/$(mid DSC_0002.jpg) > /dev/null; sleep 6; tap Rotate; sleep 2; shot t9-editor; tap Save; sleep 2; tap Save; sleep 9; say "T9: $(q images datetaken:date_modified DSC_0002.jpg) $(tagof DSC_0002.jpg)"
+# T4 a collage with the phone in a right-to-left language
+adb shell cmd locale set-app-locales $PKG --user 0 --locales fa-IR; adb shell am force-stop $PKG; scr "make|Collage|$(mid red.jpg),$(mid green.jpg)"; shot t4-preview; tap Save; sleep 9; M=$(adb shell ls $CAM/Pictures/Gallery | tr -d '\r' | grep '^Collage' | tail -1); adb pull $CAM/Pictures/Gallery/$M $OUT/col.jpg > /dev/null
+python3 - "$OUT" <<'PY' | while read -r l; do say "T4 $l"; done
+import sys,glob
+from PIL import Image
+c=Image.open(sys.argv[1]+'/col.jpg').convert('RGB'); w,h=c.size; print('saved left',c.getpixel((w//4,h//2)),'right',c.getpixel((3*w//4,h//2)))
+p=Image.open(glob.glob(sys.argv[1]+'/*t4-preview.png')[0]).convert('RGB'); w,h=p.size; print('preview left',p.getpixel((w//4,800)),'right',p.getpixel((3*w//4,800)))
+PY
 say "crashes: $(adb logcat -d -b crash | grep -c "Process: $PKG")"; adb logcat -d -b crash | head -40
 python3 - "$OUT" <<'PY'
 import sys,glob,base64,io
