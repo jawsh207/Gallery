@@ -225,53 +225,49 @@ Image.new('RGB',(900,1200),(255,0,0)).save(o+'/wide.jpg',quality=98,icc_profile=
 Image.new('RGB',(900,1200),(40,120,90)).save(o+'/nodate.jpg',quality=95)
 open(o+'/broken.jpg','wb').write(b'\xff\xd8\xff\xe0 not really a picture'*40)
 PY
-D=$(adb shell date +%Y%m%d | tr -d '\r')
-S=$OUT/VID_${D}_235950.mp4
-ffmpeg -loglevel error -y -f lavfi -i testsrc=size=720x1280:rate=30:duration=9 -f lavfi -i sine=440:duration=9 -pix_fmt yuv420p -c:v libx264 -c:a aac $S
-python3 - $S <<'PY'
-import sys,struct
-p=sys.argv[1]; b=open(p,'rb').read(); at=0
-while b[at+4:at+8]!=b'moov': at+=struct.unpack('>I',b[at:at+4])[0]
-n=struct.unpack('>I',b[at:at+4])[0]; assert at+n==len(b)
-m=b[at+8:at+n]; k=0; out=b''
-while k<len(m):
-    l=struct.unpack('>I',m[k:k+4])[0]
-    if m[k+4:k+8]!=b'udta': out+=m[k:k+l]
-    k+=l
-t=b'+40.7128-074.0060/'; x=struct.pack('>HH',len(t),0x15c7)+t; x=struct.pack('>I',len(x)+8)+b'\xa9xyz'+x; x=struct.pack('>I',len(x)+8)+b'udta'+x
-out+=x; open(p,'wb').write(b[:at]+struct.pack('>I',len(out)+8)+b'moov'+out)
+ffmpeg -loglevel error -y -f lavfi -i testsrc=size=640x360:rate=30:duration=4 -pix_fmt yuv420p -c:v libx264 $OUT/silent.mp4
+ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=30:duration=4 -f lavfi -i sine=440:duration=4 -pix_fmt yuv420p -c:v libx264 -c:a aac $OUT/sound.mp4
+python3 - "$OUT" <<'PY'
+import sys
+from PIL import Image
+o=sys.argv[1]; i=Image.new('RGB',(900,1200),(160,90,40)); e=i.getexif(); e.get_ifd(0x8769)[36867]='2024:03:04 12:00:00'; i.save(o+'/nozone.jpg',quality=95,exif=e)
+for k,c in enumerate([(200,60,60),(60,200,60),(60,60,200)]): Image.new('RGB',(900,1200),c).save(f'{o}/wa{k}.jpg')
 PY
-say "video before: $(ffprobe -v error -show_entries format_tags -of csv=p=0 $S | tr '\n' ' ')"
-
-edit() { adb shell am start -W -f 0x10008000 -n $PKG/.MainActivity -a app.roll.gallery.action.OPEN_SCREEN --es app.roll.gallery.extra.SCREEN "'editor|$1|false'" > /dev/null; sleep 6; }
-# 6. Videos: slideshow, headphones, location.
-adb push $OUT/VID_${D}_235950.mp4 $C/ > /dev/null; fixup; ffmpeg -loglevel error -y -f lavfi -i testsrc=size=720x1280:rate=30:duration=45 -pix_fmt yuv420p -c:v libx264 $OUT/VID_${D}_235955.mp4; adb push $OUT/VID_${D}_235955.mp4 $C/ > /dev/null; fixup
-launch; tap_photo Today 1; adb shell input tap 1010 220; sleep 1; shot slide-menu; adb shell input tap 800 350; sleep 3; adb shell input tap 930 640; sleep 8; shot slide-video; sleep 45; shot slide-next
-adb shell rm $C/VID_${D}_235955.mp4; fixup
-adb shell am force-stop $PKG; launch; sleep 3; tap_photo Today 1; sleep 1; tap Edit; sleep 4; tap "Rotate"; sleep 2; shot video-edit; tap "Save as copy"; sleep 25; shot video-saved
-V=VID_${D}_235950-edited.mp4; adb pull $C/$V $OUT/e.mp4 > /dev/null; say "video copy: $(ffprobe -v error -show_entries format=duration:format_tags -of csv=p=0 $OUT/e.mp4 | tr '\n' ' ') decodes [$(ffmpeg -v error -i $OUT/e.mp4 -f null - 2>&1 | head -2)] $(q video datetaken $V)"
-adb shell rm $C/VID_${D}*; fixup
-# Dates that Gallery sets on things with none inside.
-say "original video: $(q video datetaken VID_${D}_235950.mp4)"
-adb push $OUT/nodate.jpg $C/nodate.jpg > /dev/null; adb shell touch -d '2024-03-04 12:00:00' $C/nodate.jpg; fixup; N1=$(mid nodate.jpg)
-see() { adb shell am start -W -f 0x10008000 -n $PKG/.MainActivity -a app.roll.gallery.action.OPEN_SCREEN --es app.roll.gallery.extra.SCREEN "'viewer|$1|all|false'" > /dev/null; sleep 6; }
-launch; see $N1; shot nodate-view; tap "More options"; sleep 1; tap "Add to album"; sleep 3; tap Copy; sleep 1; tap last Garden; sleep 6; say "copied: $(q images datetaken:date_modified:relative_path nodate.jpg | tr '\n' ' ')"
-see $N1; tap "More options"; sleep 1; tap matching "Move to Locked folder"; sleep 5; tap matching '^(allow|delete|ok)$'; sleep 2; tap Undo; sleep 7; say "locked and back: $(q images datetaken:date_modified:relative_path nodate.jpg | tr '\n' ' ')"
-adb push $S $C/clip.mp4 > /dev/null; adb shell touch -d '2024-03-04 12:00:00' $C/clip.mp4; fixup; say "clip before: $(q video _id:datetaken clip.mp4)"
-see $(q video _id clip.mp4 | grep -o '_id=[0-9]*' | cut -d= -f2); tap "More options"; sleep 1; tap "Edit date & time"; sleep 3; tap matching "March 15, 2024|15 March|January 15, 2027"; sleep 1; tap Next; sleep 2; tap Save; sleep 3; tap matching '^(allow|ok)$'; sleep 6; shot clip-dated; say "clip dated: $(q video datetaken clip.mp4)"; scan; say "clip after a scan: $(q video datetaken clip.mp4)"
-# 8. People: made-up faces, then their photos in the trash.
+scr() { adb shell am start -W -f 0x10008000 -n $PKG/.MainActivity -a app.roll.gallery.action.OPEN_SCREEN --es app.roll.gallery.extra.SCREEN "'$1'" > /dev/null; sleep 6; }
+put() { adb push $OUT/$1 $C/$2 > /dev/null; adb shell touch -d "$3" $C/$2; }
+tagof() { rm -f $OUT/t.jpg; adb pull $C/$1 $OUT/t.jpg > /dev/null 2>&1; python3 -c "
+import sys; from PIL import Image
+e=Image.open('$OUT/t.jpg').getexif().get_ifd(0x8769); print([ascii(e.get(k)) for k in (36867,36881)])" 2>&1 | tail -1; }
+# A. A photo whose date has no time zone, edited and saved over.
+put nozone.jpg nozone.jpg '2024-03-04 12:00:00'; put nozone.jpg nozone2.jpg '2024-03-04 12:00:00'; fixup
+launch; say "A before: $(q images datetaken:date_modified nozone.jpg) $(tagof nozone.jpg)"
+scr "viewer|$(mid nozone.jpg)|all|false"; tap Edit; sleep 4; tap "Rotate"; sleep 2; tap Save; sleep 2; tap Save; sleep 3; tap matching '^(allow|ok)$'; sleep 9; shot a-saved; say "A after: $(q images datetaken:date_modified nozone.jpg) $(tagof nozone.jpg)"
+# B. A movie of two clips, the first with no sound.
+put silent.mp4 silent.mp4 '2024-03-04 12:00:00'; put sound.mp4 sound.mp4 '2024-03-04 12:00:10'; fixup
+vid() { q video _id $1 | grep -o '_id=[0-9]*' | cut -d= -f2 | head -1; }
+movie() { scr "make|VideoMaker|$2,$3"; tap Save; sleep 30; shot "b-$1"; M=$(adb shell "ls -t $CAM/Movies/Gallery 2>/dev/null" | tr -d '\r' | grep '^Movie' | head -1); say "B $1: [$M] $(adb pull $CAM/Movies/Gallery/$M $OUT/m.mp4 > /dev/null 2>&1 && ffprobe -v error -show_entries stream=codec_type,duration -of csv=p=0 $OUT/m.mp4 | tr '\n' ' ')"; adb shell "rm -f $CAM/Movies/Gallery/Movie*"; rm -f $OUT/m.mp4; }
+movie silent-first $(vid silent.mp4) $(vid sound.mp4); movie sound-first $(vid sound.mp4) $(vid silent.mp4); movie both-silent $(vid silent.mp4) $(vid silent.mp4)
+adb logcat -d | grep -iE "ExportException|IllegalStateException|does not contain any track" | tail -4 | cut -c1-260 | while read -r l; do say "B log $l"; done
+# C. Dates written with the phone in Persian, which has digits of its own.
+adb shell cmd locale set-app-locales $PKG --user 0 --locales fa-IR; adb shell am force-stop $PKG; scr "viewer|$(mid nozone2.jpg)|all|false"; tap "More options"; sleep 1; tap "Edit date & time"; sleep 3; shot c-persian; tap Next; sleep 2; tap Save; sleep 3; tap matching '^(allow|ok)$'; sleep 6; say "C after: $(q images datetaken nozone2.jpg) $(tagof nozone2.jpg)"; adb shell cmd locale set-app-locales $PKG --user 0 --locales en-US
+# D. Dotting an i.
+scr "editor|$(mid nozone2.jpg)|false"; tap Markup; sleep 2; adb shell input tap 540 900; sleep 1; adb shell input tap 400 1000; sleep 2; shot d-dots
+# E. WhatsApp-style photos, whose names have only a day.
+for k in 0 1 2; do put wa$k.jpg IMG-$(adb shell date +%Y%m%d | tr -d '\r')-WA000$k.jpg "$(adb shell date +%Y-%m-%d | tr -d '\r') 00:2$k:00"; done; fixup; launch; shot e-whatsapp
+# F. Someone named, whose tagged photo then goes to the trash, and a correction on their screen.
 adb shell am force-stop $PKG; adb shell "content query --uri content://media/external/images/media --projection _id:date_modified" | tr -d '\r' > $OUT/ids.txt
 python3 - "$OUT" <<'PY'
 import sys,re,struct,base64
 o=sys.argv[1]; r=re.findall(r'_id=(\d+), date_modified=(\d+)',open(o+'/ids.txt').read()); e=lambda k:base64.b64encode(struct.pack('<128f',*[1.0 if i==k else 0.0 for i in range(128)])).decode().rstrip('=')
 with open(o+'/faces_index.tsv','w') as f:
-    for n,(i,m) in enumerate(r):
-        f.write(f'{i}\t{m}\t'+(f'0.3000,0.3000,0.3000,0.3000:{e(0 if n<4 else 1)}' if n<7 else '')+('\tc' if n<7 else '')+'\n')
-open(o+'/gone.txt','w').write('\n'.join(i for i,_ in r[4:7]))
+    for n,(i,m) in enumerate(r): f.write(f'{i}\t{m}\t'+(f'0.3000,0.3000,0.3000,0.3000:{e(0)}\tc' if n<6 else '')+'\n')
+open(o+'/people_edits.tsv','w').write(f'name\tp1\tAnna\ntag\t{r[0][0]}\t{e(0)}\tp1\n'); open(o+'/gone.txt','w').write(r[0][0])
 PY
-adb push $OUT/faces_index.tsv $F/faces_index.tsv > /dev/null; adb shell "chown \$(stat -c %u:%g $F) $F/faces_index.tsv; restorecon $F/faces_index.tsv"
-launch; sleep 3; tap Collections; sleep 6; shot people; say "faces file: $(adb shell "ls -lZ $F/faces_index.tsv; wc -lc $F/faces_index.tsv; cut -c1-60 $F/faces_index.tsv | head -3" | tr "\n" "|")"; for g in $(cat $OUT/gone.txt); do adb shell "content update --uri content://media/external/images/media/$g --bind is_trashed:i:1"; done; sleep 5; shot people-gone
-tap Trash; sleep 5; adb shell input swipe 180 620 180 620 1200; sleep 2; adb shell input tap 1014 965; sleep 1; shot trash-picked; tap Restore; sleep 3; tap matching '^(allow|restore|ok)$'; sleep 5; shot trash-after; adb shell input keyevent BACK; sleep 4; shot people-back; tap Photos; sleep 1; tap Settings; sleep 4; adb shell input swipe 540 1900 540 700 400; sleep 2; shot settings; say "files: $(adb shell ls -la $F | tr "\n" "|")"; adb logcat -d | grep -E "app.roll|Gallery|avc" | tail -5 | cut -c1-250 | while read -r l; do say "log $l"; done
+for f in faces_index people_edits; do adb push $OUT/$f.tsv $F/$f.tsv > /dev/null; adb shell "chown \$(stat -c %u:%g $F) $F/$f.tsv; restorecon $F/$f.tsv"; done
+launch; sleep 3; tap Collections; sleep 6; shot f-anna; adb shell "content update --uri content://media/external/images/media/$(cat $OUT/gone.txt) --bind is_trashed:i:1"; sleep 6; shot f-anna-one-trashed
+# G. Refusing a move keeps what was selected.
+launch; adb shell input swipe 135 900 135 900 1200; sleep 2; shot g-selected; tap "Add to album"; sleep 3; tap last Garden; sleep 3; shot g-asked; tap matching "^(deny|don.t allow)$"; sleep 3; shot g-refused
+say "sql: $(adb logcat -d | grep -c 'FATAL EXCEPTION')"
 # 7. Tapping the video notification comes back to the same screen.
 say "crashes: $(adb logcat -d -b crash | grep -c "Process: $PKG")"; adb logcat -d -b crash | head -40
 python3 - "$OUT" <<'PY'
