@@ -1,5 +1,8 @@
 package app.roll.gallery.intents
 
+import app.roll.gallery.data.MediaStoreSource
+import app.roll.gallery.data.dateFromName
+import java.time.ZoneId
 import android.content.ContentResolver
 import java.io.File
 import android.content.Context
@@ -94,8 +97,10 @@ fun externalMedia(context: Context, uri: Uri, mimeType: String?): Media {
     var takenAt = 0L
     if (uri.authority == MediaStore.AUTHORITY) {
         runCatching {
-            context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DATE_TAKEN), null, null, null)?.use { c ->
-                if (c.moveToFirst()) takenAt = c.getLong(0)
+            val columns = arrayOf(MediaStore.MediaColumns.DATE_TAKEN, MediaStore.MediaColumns.DATE_MODIFIED)
+            context.contentResolver.query(uri, columns, null, null, null)?.use { c ->
+                // As in Gallery itself (see [MediaStoreSource.load]), so an edit stays in its place.
+                if (c.moveToFirst()) takenAt = c.getLong(0).takeIf { it > 0 } ?: dateFromName(name, ZoneId.systemDefault()) ?: (c.getLong(1) * 1000)
             }
         }
     }
@@ -103,6 +108,6 @@ fun externalMedia(context: Context, uri: Uri, mimeType: String?): Media {
         id = uri.hashCode().toLong(), isVideo = type.startsWith("video/"), mimeType = type,
         takenAt = takenAt.takeIf { it > 0 } ?: System.currentTimeMillis(), modifiedAt = 0,
         width = 0, height = 0, durationMs = 0, albumId = 0, albumName = "", path = "", fileName = name,
-        sizeBytes = size, isFavorite = false, isTrashed = false, expiresAt = 0, externalUri = uri,
+        sizeBytes = size, isFavorite = false, isTrashed = false, expiresAt = 0, externalUri = uri, timeKnown = takenAt > 0,
     )
 }

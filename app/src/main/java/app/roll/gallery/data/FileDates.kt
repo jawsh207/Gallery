@@ -113,6 +113,17 @@ fun missingOffset(original: String, takenAt: Long, zone: ZoneId): String? {
     return exifDateTime(local.toInstant(offset).toEpochMilli(), offset).second
 }
 
+/**
+ * A photo's own date, [original] as its EXIF has it, in milliseconds since 1970; null if it can't
+ * be read, as from a camera whose clock was never set. Without an [offset] of its own ("-04:00")
+ * it's taken to be in [zone].
+ */
+fun exifMillis(original: String, offset: String?, zone: ZoneId): Long? {
+    val local = runCatching { LocalDateTime.parse(original.trim(), EXIF_TIME) }.getOrNull() ?: return null
+    val at = offset?.let { runCatching { ZoneOffset.of(it.trim()) }.getOrNull() } ?: zone
+    return local.atZone(at).toInstant().toEpochMilli().takeIf { it > 0 }
+}
+
 /** How EXIF writes a date and time. */
 private val EXIF_TIME = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.ROOT)
 

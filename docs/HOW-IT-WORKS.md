@@ -142,7 +142,7 @@ Gallery's private storage, never pictures of faces. Faces are then grouped: each
 group whose average it's most like, if alike enough, or starts a new one, and someone is only
 counted once in a photo. A group seen in at least three photos (or named or tagged) is a person,
 shown as a round picture at the top of Collections. Tapping one shows their photos; the pencil
-gives them a name, and searching that name finds their photos. Grouping is redone as more
+gives them a name (emptying it takes it away again), and searching that name finds their photos. Grouping is redone as more
 photos are looked at. Only photos in the library count: someone whose photos are all in the trash or
 the Locked folder isn't shown, and comes back if the photos do.
 
@@ -188,7 +188,8 @@ progress, and keeps going after Gallery is closed (Android allows this kind of j
 hours a day). Gallery asks once to show notifications; without that, the work still runs
 but the notification is hidden.
 Settings → Text and people shows how many photos have been read, updating as it goes, can turn reading off (which
-deletes the text file) and can let it run without charging. The reader knows the Latin
+deletes the text file) and can let it run without charging. If you've shared only some photos with
+Gallery, it looks at those. The reader knows the Latin
 alphabet: English and most European languages.
 
 **Opening from other apps.** A file manager's "Open with", a messaging app's attachment or
@@ -282,7 +283,7 @@ can't hold photos). Saving works on the full-size photo, up to 8192 pixels on it
 and carries over the date, camera details and location. A photo with no date inside gets the one it
 was shown under, so it stays in its place, and one whose date leaves out the time zone, as many
 cameras do, gets that, as Android can't place it without. Photos in a wider range of colours than usual (Display P3) keep
-it. Leaving with unsaved edits asks first, and if Android closes Gallery while it's in the
+it, and are shown in it if the phone's screen can. Leaving with unsaved edits asks first, and if Android closes Gallery while it's in the
 background they're still there when you come back, as they are in the video editor. A photo that
 can't be opened says so.
 
@@ -293,11 +294,17 @@ saved as a copy in Pictures/Edited. A short message says whether it was saved, a
 told where. Closing the editor goes back to the other app. Gallery won't open its own private files,
 such as those in the Locked folder, for another app.
 
+**When a photo was taken.** Gallery goes by the date inside the photo. Android gives none when the
+photo doesn't say its time zone and its file has changed since, as with older cameras' photos copied
+to a new phone, so Gallery reads those itself in the background, taking the time to be this phone's.
+What it found is kept in a small file, so each photo is only opened once. Without a date inside,
+Gallery goes by one in the file name, and last by when the file changed.
+
 **Editing videos.** Edit in the viewer opens the video editor for videos. Drag the two ends of
 the bar under the video to trim it; the kept part plays on a loop. The turn button turns it a
 quarter clockwise; the shape chips cut it to square, 16:9, 9:16 or 4:3 around the middle (after
 turning), with the parts cut off dimmed; the speed chips go from a quarter speed to four times
-(the sound changes speed too, keeping its pitch); and Remove sound takes the sound out. The photo
+(the sound, if there is any, changes speed too, keeping its pitch); and Remove sound takes the sound out. The photo
 button saves the frame on screen as a photo in Pictures/Gallery. Save as copy makes a new MP4
 beside the original, named like "VID_1234-edited.mp4", dated as the original and keeping
 where it was filmed (Gallery asks first if it isn't allowed to read that), with a
@@ -331,7 +338,7 @@ tab instead of a tile.
 
 **Create.** The Create tab makes new things from your photos, on the phone; the photos used
 aren't changed. Each starts by choosing photos in the usual grid, and what you choose is used
-oldest first.
+oldest first. Going back to the grid, they're still chosen.
 
 - **Collage:** 2 to 9 photos in one picture. Pick a layout (rows, columns, one big photo with
   the rest beside it, and more), a shape (square, portrait, story or landscape), the spacing,
@@ -353,7 +360,7 @@ oldest first.
 
 Videos are made with Media3's Transformer, the open-source AndroidX media library, using the
 phone's own video encoder; a progress bar shows while it works, and Cancel stops it without
-saving anything. New files are named after when they were made, like
+saving anything. Leaving the screen, or opening Gallery again from a widget, doesn't stop it. New files are named after when they were made, like
 Collage_20261117_194512.jpg.
 
 **Albums.** Every folder holding photos or videos is an album, with its newest photo as the
@@ -411,7 +418,8 @@ saved.
 menu at the top while selecting) copies the items into Gallery's own private storage, then asks
 Android to delete the originals (no question if Media management is on); if you say no, the
 copies are removed, so nothing is ever in both places. Android's question comes up over whichever
-Gallery screen is open once the copying is done. If the answer gets lost (the app was closed while Android
+Gallery screen is open once the copying is done; until then a note at the top says it's moving (as
+when copying or moving a lot), and asking again does nothing. If the answer gets lost (the app was closed while Android
 was asking, say), Gallery checks the next time it's been open for a moment, and removes a copy only
 if its original is still there and the question can't still be up. Files left by copying that was cut short are cleared away then too. The copies keep where each photo was taken;
 if Gallery isn't allowed to read that, it asks for it, and if refused checks with you before locking
@@ -522,11 +530,14 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 | Looking at photos in the background (text, faces and descriptions), and scheduling it | `recognition/RecognitionWorker.kt` |
 | Counting the tries at photos that can't be looked at | `recognition/ScanFailures.kt` |
 | Adding to the files of text, faces and descriptions, and reading only what's new in them | `recognition/IndexTail.kt` |
+| Making and saving videos and collages, whichever screen is open | `ui/create/Making.kt` |
 | Keeping the app going while a video is made or saved, and its notification | `ui/create/MakingService.kt` |
 | Today's date, changing at midnight while the app is open | `ui/components/Today.kt` |
 | Keeping the fingerprints of the Things' phrases | `recognition/PhraseCache.kt` |
 | The notification shown while photos are being looked at | `recognition/ScanNotification.kt` |
 | Asking once to show that notification | `ui/components/AskForNotifications.kt` |
+| Reading the dates inside photos that Android gives none for | `data/PhotoDates.kt` |
+| Saying that something started is still going on | `ui/components/BusyPill.kt` |
 | Dates from file names, keeping dates on files Gallery writes, and changing a photo's date | `data/FileDates.kt` |
 | Counting the phone's performance cores | `recognition/CpuCores.kt` |
 | Loading a model with its number of processor cores | `recognition/Sessions.kt` |

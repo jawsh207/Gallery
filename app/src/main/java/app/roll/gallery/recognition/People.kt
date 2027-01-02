@@ -1,5 +1,7 @@
 package app.roll.gallery.recognition
 
+import app.roll.gallery.data.foldCase
+
 /**
  * A person: a group of faces that look like the same someone. [id] is set once they've been
  * named, tagged or corrected (see [PeopleEdits]); [key] identifies them while the app is open:
@@ -114,7 +116,7 @@ fun searchableText(text: Map<Long, String>, people: List<Person>): Map<Long, Str
     if (people.none { it.name != null }) return text
     val out = HashMap(text)
     for (person in people) {
-        val name = person.name?.lowercase() ?: continue
+        val name = person.name?.let(::foldCase) ?: continue
         for (id in person.photoIds) out[id] = (out[id]?.let { "$it\n" } ?: "") + name
     }
     return out

@@ -1,5 +1,12 @@
 package app.roll.gallery.ui.create
 
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
@@ -19,7 +26,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -198,7 +204,7 @@ fun CollageScreen(viewModel: GalleryViewModel, photos: List<Media>, onBack: () -
             Label(stringResource(R.string.collage_layout))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(layouts) { index, cells ->
-                    LayoutIcon(cells, selected = index == layout) { chosenLayout = index }
+                    LayoutIcon(cells, stringResource(R.string.collage_layout_number, index + 1, layouts.size), selected = index == layout) { chosenLayout = index }
                 }
             }
             Label(stringResource(R.string.collage_shape))
@@ -250,19 +256,22 @@ private fun CollagePreview(
             Modifier
                 .size(with(density) { widthPx.toDp() }, with(density) { heightPx.toDp() })
                 .background(background),
+            // From the left whichever way the language runs, as it's saved.
+            contentAlignment = AbsoluteAlignment.TopLeft,
         ) {
             photos.zip(cells).forEachIndexed { index, (photo, cell) ->
                 val r = cellRect(cell, widthPx, heightPx, gapPx)
                 val cellShape = RoundedCornerShape(radius)
                 AsyncImage(
                     model = photo.thumbnail(),
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.collage_photo, index + 1, photos.size),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .offset(with(density) { r[0].toDp() }, with(density) { r[1].toDp() })
+                        .absoluteOffset(with(density) { r[0].toDp() }, with(density) { r[1].toDp() })
                         .size(with(density) { (r[2] - r[0]).toDp() }, with(density) { (r[3] - r[1]).toDp() })
                         .clip(cellShape)
                         .then(if (picked == index) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, cellShape) else Modifier)
+                        .semantics { selected = picked == index }
                         .clickable { onTap(index) },
                 )
             }
@@ -270,9 +279,9 @@ private fun CollagePreview(
     }
 }
 
-/** A small drawing of a layout's cells, outlined when it's the one in use. */
+/** A small drawing of a layout's cells, outlined when it's the one in use; screen readers say its [name]. */
 @Composable
-private fun LayoutIcon(cells: List<Cell>, selected: Boolean, onClick: () -> Unit) {
+private fun LayoutIcon(cells: List<Cell>, name: String, selected: Boolean, onClick: () -> Unit) {
     val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
     val side = 56.dp
     Box(
@@ -280,14 +289,15 @@ private fun LayoutIcon(cells: List<Cell>, selected: Boolean, onClick: () -> Unit
             .size(side)
             .clip(RoundedCornerShape(10.dp))
             .border(if (selected) 2.dp else 1.dp, color, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = name }
             .padding(6.dp),
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = AbsoluteAlignment.TopLeft) {
             for (cell in cells) {
                 Box(
                     Modifier
-                        .offset(maxWidth * cell.left + 1.dp, maxHeight * cell.top + 1.dp)
+                        .absoluteOffset(maxWidth * cell.left + 1.dp, maxHeight * cell.top + 1.dp)
                         .size(maxWidth * cell.width - 2.dp, maxHeight * cell.height - 2.dp)
                         .background(color.copy(alpha = if (selected) 0.5f else 0.3f), RoundedCornerShape(3.dp)),
                 )

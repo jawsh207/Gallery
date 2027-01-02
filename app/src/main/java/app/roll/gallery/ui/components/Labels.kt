@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.components
 
+import app.roll.gallery.data.foldCase
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
@@ -57,7 +58,7 @@ fun rememberSearchWords(): SearchWords {
     val screenshots = stringResource(R.string.search_words_screenshots)
     val locale = currentLocale()
     return remember(videos, photos, favorites, screenshots, locale) {
-        fun words(list: String) = list.split(',').map { it.trim().lowercase(locale) }.filter { it.isNotEmpty() }.toSet()
+        fun words(list: String) = list.split(',').map { foldCase(it.trim()) }.filter { it.isNotEmpty() }.toSet()
         val english = SearchWords.ENGLISH
         SearchWords(
             videos = english.videos + words(videos),

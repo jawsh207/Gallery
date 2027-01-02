@@ -27,6 +27,13 @@ data class SearchWords(
 }
 
 /**
+ * [text] with its capitals made small, the same way whatever the phone's language, so that what's
+ * searched and what's searched for always agree. Turkish has a small "ı" and a capital "İ"; both
+ * count as a plain i here, or "İpek" or "Isabella" typed on a Turkish phone would find nobody.
+ */
+fun foldCase(text: String): String = text.replace('İ', 'i').replace('ı', 'i').lowercase(Locale.ROOT)
+
+/**
  * The items in [items] matching every word of [query], plus any in [alsoMatching] (the best
  * matches from searching by description), in their original order. A word matches
  * when it is:
@@ -34,7 +41,7 @@ data class SearchWords(
  * - a year ("2024") or a month name in [locale] ("June", "jun"), matched against when the item
  *   was taken,
  * - or part of the file name, album name, folder path or file type ("png", "gif"), or of the
- *   text read in the photo ([photoText], lower-cased, by id).
+ *   text read in the photo ([photoText], through [foldCase], by id).
  *
  * Matching ignores case but not accents: "cafe" won't find "Café".
  */
@@ -47,7 +54,7 @@ fun searchMedia(
     alsoMatching: Set<Long> = emptySet(),
     photoText: (Long) -> String? = { null },
 ): List<Media> {
-    val terms = query.trim().lowercase(locale).split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val terms = foldCase(query.trim()).split(Regex("\\s+")).filter { it.isNotEmpty() }
     if (terms.isEmpty()) return emptyList()
     val months = monthNames(locale)
     val matchers = terms.map { term -> termMatcher(term, words, months, zone, locale, photoText) }
@@ -62,7 +69,7 @@ fun searchMedia(
 fun isDescriptionQuery(query: String, words: SearchWords, locale: Locale): Boolean {
     val months = monthNames(locale)
     val kinds = words.videos + words.photos + words.favorites + words.screenshots
-    return query.trim().lowercase(locale).split(Regex("\\s+")).filter { it.isNotEmpty() }.any { term ->
+    return foldCase(query.trim()).split(Regex("\\s+")).filter { it.isNotEmpty() }.any { term ->
         term !in kinds && term !in months && !(term.length == 4 && term.toIntOrNull() in 1900..2999)
     }
 }
@@ -73,7 +80,7 @@ fun isDescriptionQuery(query: String, words: SearchWords, locale: Locale): Boole
  * look like the word, such as flowers for someone called Rose, would be in the way.
  */
 fun isName(query: String, albums: Collection<String>, people: Collection<String>, locale: Locale): Boolean {
-    fun words(text: String) = text.trim().lowercase(locale).split(Regex("\\s+")).filter { it.isNotEmpty() }
+    fun words(text: String) = foldCase(text.trim()).split(Regex("\\s+")).filter { it.isNotEmpty() }
     val asked = words(query)
     return asked.isNotEmpty() && (albums.any { words(it) == asked } || people.any { words(it).containsAll(asked) })
 }
@@ -89,10 +96,10 @@ private fun termMatcher(
 ): (Media) -> Boolean {
     val text: (Media) -> Boolean = { item ->
         photoText(item.id)?.contains(term) == true ||
-            item.fileName.lowercase(locale).contains(term) ||
-            item.albumName.lowercase(locale).contains(term) ||
-            item.path.lowercase(locale).contains(term) ||
-            item.mimeType.substringAfter('/').lowercase(locale) == term
+            foldCase(item.fileName).contains(term) ||
+            foldCase(item.albumName).contains(term) ||
+            foldCase(item.path).contains(term) ||
+            foldCase(item.mimeType.substringAfter('/')) == term
     }
     val year = term.toIntOrNull()?.takeIf { term.length == 4 && it in 1900..2999 }
     val month = months[term]
@@ -114,7 +121,7 @@ fun isScreenshot(media: Media): Boolean = isScreenshotFolder(media.path)
 fun monthNames(locale: Locale): Map<String, Month> = buildMap {
     for (month in Month.entries) {
         for (style in listOf(TextStyle.FULL, TextStyle.SHORT, TextStyle.FULL_STANDALONE, TextStyle.SHORT_STANDALONE)) {
-            put(month.getDisplayName(style, locale).lowercase(locale).trimEnd('.'), month)
+            put(foldCase(month.getDisplayName(style, locale)).trimEnd('.'), month)
         }
     }
 }

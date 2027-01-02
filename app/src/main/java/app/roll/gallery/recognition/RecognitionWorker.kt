@@ -50,6 +50,7 @@ import java.util.concurrent.TimeUnit
  * becomes a foreground job, with a notification, as soon as Gallery is open (Android allows it no
  * sooner), so Android doesn't stop it after 10 minutes. Android runs it when its conditions are
  * met (by default only while charging) and stops it when they aren't.
+ * With only some photos shared with Gallery, it looks at those.
  * Videos and the Locked folder are never looked at. Only one run works at a time: the regular
  * one and the one started now can both be due at once, and would do the same photos twice.
  */
@@ -59,9 +60,9 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
     /** One run, with the others kept waiting. */
     private suspend fun look(): Result {
         val context = applicationContext
-        if (context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED) {
-            return Result.success()
-        }
+        fun granted(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        val seesAll = granted(Manifest.permission.READ_MEDIA_IMAGES)
+        if (!seesAll && !granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)) return Result.success()
         // The settings as they are now, which may have changed since this run was scheduled.
         val settings = AppSettings(context)
         val readText = settings.readText.first()
@@ -71,7 +72,7 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
 
         // No answer isn't the same as no photos: carrying on would throw away everything found.
         val library = try {
-            MediaStoreSource(context.contentResolver).load()
+            MediaStoreSource(context).load()
         } catch (_: Exception) {
             return Result.retry()
         }
@@ -85,10 +86,12 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
         val knownText = if (readText) textIndex.load() else emptyMap()
         val knownFaces = if (findFaces) faceIndex.load() else emptyMap()
         val knownDescriptions = if (describe) descriptionIndex.load() else emptyMap()
-        // Tidy up: forget photos that are gone and drop repeated lines.
-        if (readText && knownText.keys.any { it !in ids }) textIndex.rewrite(knownText.values.filter { it.id in ids })
-        if (findFaces && knownFaces.keys.any { it !in ids }) faceIndex.rewrite(knownFaces.values.filter { it.id in ids })
-        if (describe && knownDescriptions.keys.any { it !in ids }) {
+        // Tidy up: forget photos that are gone and drop repeated lines. With only some photos
+        // shared, the others aren't gone, and may be shared again.
+        fun gone(id: Long) = seesAll && id !in ids
+        if (readText && knownText.keys.any(::gone)) textIndex.rewrite(knownText.values.filter { it.id in ids })
+        if (findFaces && knownFaces.keys.any(::gone)) faceIndex.rewrite(knownFaces.values.filter { it.id in ids })
+        if (describe && knownDescriptions.keys.any(::gone)) {
             descriptionIndex.rewrite(knownDescriptions.filterKeys { it in ids })
         }
 

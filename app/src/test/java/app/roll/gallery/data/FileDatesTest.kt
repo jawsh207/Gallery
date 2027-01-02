@@ -84,4 +84,23 @@ class FileDatesTest {
         assertTrue(onlyDay("IMG-20240512-WA0001.jpg"))
         assertFalse(onlyDay("IMG_20240512_143000.jpg"))
     }
+
+    @Test
+    fun aPhotosOwnDateIsRead() {
+        val zone = java.time.ZoneId.of("America/New_York")
+        assertEquals(at(2024, 3, 4, 17), exifMillis("2024:03:04 12:00:00", null, zone))
+        assertEquals(at(2024, 3, 4, 11), exifMillis("2024:03:04 12:00:00", "+01:00", zone))
+        // An offset that can't be read is as good as none.
+        assertEquals(at(2024, 3, 4, 17), exifMillis("2024:03:04 12:00:00", "  :  ", zone))
+        assertNull(exifMillis("0000:00:00 00:00:00", null, zone))
+    }
+
+    @Test
+    fun onlyPhotosWithNoKnownTimeAreLookedInto() {
+        val undated = testMedia(1, at(2024, 3, 4)).copy(timeKnown = false, mimeType = "image/jpeg")
+        assertTrue(mayHoldDate(undated))
+        assertFalse(mayHoldDate(undated.copy(timeKnown = true)))
+        assertFalse(mayHoldDate(undated.copy(mimeType = "image/png")))
+        assertFalse(mayHoldDate(undated.copy(isVideo = true, mimeType = "video/mp4")))
+    }
 }

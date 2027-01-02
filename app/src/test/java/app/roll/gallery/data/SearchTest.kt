@@ -96,4 +96,13 @@ class SearchTest {
         assertEquals(false, named("ann"))
         assertEquals(false, named(" "))
     }
+
+    @Test
+    fun turkishCapitalsMatch() {
+        val turkish = Locale.forLanguageTag("tr")
+        val item = testMedia(9, at(2026, 11, 3), albumName = "Isabella", path = "Pictures/Isabella/")
+        fun finds(query: String) = searchMedia(listOf(item), query, SearchWords.ENGLISH, turkish, UTC) { foldCase("INVOICE İpek") }.isNotEmpty()
+        for (query in listOf("Isabella", "isabella", "ISABELLA", "İpek", "ipek", "Invoice", "Image", "Kasım", "KASIM")) assertEquals(query, true, finds(query))
+        assertEquals(true, isName("İpek", emptyList(), listOf("İpek Yılmaz"), turkish))
+    }
 }
