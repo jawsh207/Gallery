@@ -238,39 +238,16 @@ put() { adb push $OUT/$1 $C/$2 > /dev/null; adb shell touch -d "$3" $C/$2; }
 tagof() { rm -f $OUT/t.jpg; adb pull $C/$1 $OUT/t.jpg > /dev/null 2>&1; python3 -c "
 import sys; from PIL import Image
 e=Image.open('$OUT/t.jpg').getexif().get_ifd(0x8769); print([ascii(e.get(k)) for k in (36867,36881)])" 2>&1 | tail -1; }
-# A. A photo whose date has no time zone, edited and saved over.
-put nozone.jpg nozone.jpg '2024-03-04 12:00:00'; put nozone.jpg nozone2.jpg '2024-03-04 12:00:00'; fixup
-launch; say "A before: $(q images datetaken:date_modified nozone.jpg) $(tagof nozone.jpg)"
-scr "viewer|$(mid nozone.jpg)|all|false"; tap Edit; sleep 4; tap "Rotate"; sleep 2; tap Save; sleep 2; tap Save; sleep 3; tap matching '^(allow|ok)$'; sleep 9; shot a-saved; say "A after: $(q images datetaken:date_modified nozone.jpg) $(tagof nozone.jpg)"
-# B. A movie of two clips, the first with no sound.
-put silent.mp4 silent.mp4 '2024-03-04 12:00:00'; put sound.mp4 sound.mp4 '2024-03-04 12:00:10'; fixup
-vid() { q video _id $1 | grep -o '_id=[0-9]*' | cut -d= -f2 | head -1; }
-movie() { scr "make|VideoMaker|$2,$3"; tap Save; sleep 30; shot "b-$1"; M=$(adb shell "ls -t $CAM/Movies/Gallery 2>/dev/null" | tr -d '\r' | grep '^Movie' | head -1); say "B $1: [$M] $(adb pull $CAM/Movies/Gallery/$M $OUT/m.mp4 > /dev/null 2>&1 && ffprobe -v error -show_entries stream=codec_type,duration -of csv=p=0 $OUT/m.mp4 | tr '\n' ' ')"; adb shell "rm -f $CAM/Movies/Gallery/Movie*"; rm -f $OUT/m.mp4; }
-movie silent-first $(vid silent.mp4) $(vid sound.mp4); movie sound-first $(vid sound.mp4) $(vid silent.mp4); movie both-silent $(vid silent.mp4) $(vid silent.mp4)
-adb logcat -d | grep -iE "ExportException|IllegalStateException|does not contain any track" | tail -4 | cut -c1-260 | while read -r l; do say "B log $l"; done
-# C. Dates written with the phone in Persian, which has digits of its own.
-adb shell cmd locale set-app-locales $PKG --user 0 --locales fa-IR; adb shell am force-stop $PKG; scr "viewer|$(mid nozone2.jpg)|all|false"; tap "More options"; sleep 1; tap "Edit date & time"; sleep 3; shot c-persian; tap Next; sleep 2; tap Save; sleep 3; tap matching '^(allow|ok)$'; sleep 6; say "C after: $(q images datetaken nozone2.jpg) $(tagof nozone2.jpg)"; adb shell cmd locale set-app-locales $PKG --user 0 --locales en-US
+put nozone.jpg nozone2.jpg '2024-03-04 12:00:00'; fixup; launch
 # D. Dotting an i.
 scr "editor|$(mid nozone2.jpg)|false"; tap Markup; sleep 2; adb shell input tap 540 900; sleep 1; adb shell input tap 400 1000; sleep 2; shot d-dots
-# E. WhatsApp-style photos, whose names have only a day.
-for k in 0 1 2; do put wa$k.jpg IMG-$(adb shell date +%Y%m%d | tr -d '\r')-WA000$k.jpg "$(adb shell date +%Y-%m-%d | tr -d '\r') 00:2$k:00"; done; fixup; launch; shot e-whatsapp
-# F. Someone named, whose tagged photo then goes to the trash, and a correction on their screen.
-adb shell am force-stop $PKG; adb shell "content query --uri content://media/external/images/media --projection _id:date_modified" | tr -d '\r' > $OUT/ids.txt
-python3 - "$OUT" <<'PY'
-import sys,re,struct,base64
-o=sys.argv[1]; r=re.findall(r'_id=(\d+), date_modified=(\d+)',open(o+'/ids.txt').read()); e=lambda k:base64.b64encode(struct.pack('<128f',*[1.0 if i==k else 0.0 for i in range(128)])).decode().rstrip('=')
-with open(o+'/faces_index.tsv','w') as f:
-    for n,(i,m) in enumerate(r): f.write(f'{i}\t{m}\t'+(f'0.3000,0.3000,0.3000,0.3000:{e(0)}\tc' if n<6 else '')+'\n')
-open(o+'/people_edits.tsv','w').write(f'name\tp1\tAnna\ntag\t{r[0][0]}\t{e(0)}\tp1\n'); open(o+'/gone.txt','w').write(r[0][0])
+adb shell input tap 540 1300; python3 - "$OUT" <<'PY' | while read -r l; do say "D $l"; done
+import sys,glob
+from PIL import Image
+i=Image.open(glob.glob(sys.argv[1]+'/*d-dots.png')[0]).convert('RGB'); bg=i.getpixel((700,700)); print(i.size,'photo',bg)
+for x,y in ((540,900),(400,1000),(800,1200)):
+    n=sum(sum(abs(p-q) for p,q in zip(i.getpixel((a,b)),bg))>60 for a in range(x-25,x+26) for b in range(y-25,y+26)); print((x,y),'pixels changed',n,'centre',i.getpixel((x,y)))
 PY
-for f in faces_index people_edits; do adb push $OUT/$f.tsv $F/$f.tsv > /dev/null; adb shell "chown \$(stat -c %u:%g $F) $F/$f.tsv; restorecon $F/$f.tsv"; done
-launch; sleep 3; tap Collections; sleep 6; shot f-anna; adb shell "content update --uri content://media/external/images/media/$(cat $OUT/gone.txt) --bind is_trashed:i:1"; sleep 6; shot f-anna-one-trashed
-# G. Refusing a move keeps what was selected.
-launch; adb shell input swipe 135 1165 135 1165 1200; sleep 2; shot g-selected; tap "Add to album"; sleep 3; tap last Garden; sleep 3; shot g-asked; tap matching "^(deny|don.t allow)$"; sleep 3; shot g-refused
-# H. Another app naming one of Gallery's own files.
-adb shell "mkdir -p $F/locked; cp $C/wa.jpg $F/locked/5.jpg 2>/dev/null; cp $C/nozone.jpg $F/locked/5.jpg; chown -R \$(stat -c %u:%g $F) $F/locked; restorecon -R $F/locked"
-adb shell am start -W -f 0x10008000 -n $PKG/.MainActivity -a android.intent.action.VIEW -t image/jpeg -d file://$F/locked/5.jpg > /dev/null; sleep 6; shot h-private
-adb shell am start -W -f 0x10008000 -n $PKG/.MainActivity -a android.intent.action.VIEW -t "'image/*'" -d content://media/external/images/media/$(mid nozone.jpg) > /dev/null; sleep 6; shot h-shared
 say "sql: $(adb logcat -d | grep -c 'FATAL EXCEPTION')"
 # 7. Tapping the video notification comes back to the same screen.
 say "crashes: $(adb logcat -d -b crash | grep -c "Process: $PKG")"; adb logcat -d -b crash | head -40
