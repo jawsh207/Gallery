@@ -274,30 +274,11 @@ move() { # slow drag by separate touch events: x1 y1 x2 y2
 
 px() { python3 -c "from PIL import Image; print(Image.open('$1').convert('L').getpixel((540,900)))"; }
 last() { ls $OUT/[0-9]*-$1.png | tail -1; }
-# 1 cropping the long one
-scr "editor|$LID|false"; sleep 6; shot l-open; P=$(adb shell pidof $PKG)
-adb shell input swipe 585 1640 585 1300 800; sleep 2; shot l-corner; move 540 700 540 900; sleep 1; move 540 800 700 500; sleep 1; shot l-moved
-say "T1 before $P after $(adb shell pidof $PKG) crashes $(adb logcat -d -b crash | grep -c "Process: $PKG")"
-# 2 what's saved of it
-tap matching '^save'; sleep 2; shot l-menu; tap "Save as copy"; sleep 14; E=$(cam 'LONGSHOT-edited'); adb pull $C/$E $OUT/le.png > /dev/null; say "T2 cropped copy of 1080x15000: $(python3 -c "from PIL import Image; i=Image.open('$OUT/le.png'); print(i.size); i.convert('RGB').crop((0,2000,1080,2900)).resize((540,450)).save('$OUT/91-saved.png')")"
-# 3 holding to compare
-scr "editor|$DID|false"; sleep 4; tap Adjust; sleep 2; shot t4-before; tap Enhance; sleep 3; shot t4-enhanced
-adb shell input swipe 540 900 540 900 3000 & sleep 1.8; adb exec-out screencap -p > $OUT/hold.png; wait %1 2>/dev/null; sleep 1; shot t4-let-go
-say "T3 before $(px $(last t4-before)) enhanced $(px $(last t4-enhanced)) holding $(px $OUT/hold.png) after $(px $(last t4-let-go))"
-# 4 a video with no length
-adb shell am force-stop $PKG; scr "editor|$VID|false"; sleep 3; shot t6-a; sleep 3; shot t6-b
-adb shell input swipe 1030 1545 560 1545 700; sleep 3; shot t6-trimmed; tap matching '^save'; sleep 12; shot t6-saved
-VE=$(adb shell "ls $CAM/DCIM/Camera $CAM/Movies/Gallery 2>/dev/null" | tr -d '\r' | grep nolen-edited); adb pull $C/$VE $OUT/ve.mp4 > /dev/null 2>&1; say "T4 saved $VE $(ffprobe -v error -show_entries format=duration -of csv=p=0 $OUT/ve.mp4)"
-# 5 files from another app
-adb push $OUT/nodate.jpg $CAM/Download/plain.jpg > /dev/null; adb shell "chown media_rw:media_rw $CAM/Download/*; chmod 660 $CAM/Download/*"; scan
-fid() { adb shell "content query --uri content://media/external/file --projection _id --where \"_display_name='$1'\"" | grep -o '_id=[0-9]*' | cut -d= -f2 | head -1; }
-adb shell am force-stop $PKG; adb shell am start -W -a android.intent.action.VIEW -d content://media/external/file/$(fid old.jpg) -t image/jpeg --grant-read-uri-permission -n $PKG/.MainActivity > /dev/null; sleep 7; shot t5-store-photo
-adb shell am force-stop $PKG; adb shell am start -W -a android.intent.action.VIEW -d content://media/external/file/$(fid clip.mp4) -t video/mp4 --grant-read-uri-permission -n $PKG/.MainActivity > /dev/null; sleep 7; tap Info; sleep 3; shot t5-store-video
-for f in old.jpg plain.jpg clip.mp4; do
-  adb shell am force-stop $PKG; adb shell am force-stop com.google.android.documentsui; adb shell am force-stop com.android.documentsui
-  adb shell am start -a android.intent.action.VIEW -d content://com.android.externalstorage.documents/root/primary -t vnd.android.document/root > /dev/null; sleep 5; tap matching '^downloads?$'; sleep 3; shot t5-files
-  tap "$f"; sleep 4; shot t5-chooser; tap matching '^gallery$'; sleep 1; tap matching 'just once'; sleep 6; shot t5-opened; tap Info; sleep 3; shot t5-info
-done
+
+adb shell am force-stop $PKG; scr "editor|$VID|false"; sleep 5; shot a-open
+adb shell input tap 760 1878; sleep 4; shot a-end; adb shell input tap 200 1878; sleep 3; shot a-start
+tap "Save as copy"; sleep 15; shot a-saved
+VE=$(adb shell "find $CAM -name 'nolen-edited*'" | tr -d '\r' | head -1); adb pull "$VE" $OUT/ve.mp4 > /dev/null 2>&1; say "T4 saved $VE length $(ffprobe -v error -show_entries format=duration -of csv=p=0 $OUT/ve.mp4)"
 say "crashes: $(adb logcat -d -b crash | grep -c "Process: $PKG")"; adb logcat -d -b crash | head -40
 python3 - "$OUT" <<'PY'
 import sys,glob,base64,io
