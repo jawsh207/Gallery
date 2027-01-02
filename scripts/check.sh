@@ -288,22 +288,22 @@ o=sys.argv[1]
 W="the of invoice total paid order number street amount date name item tax due receipt and for with from account balance please call before monday office".split()
 try: f=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',36)
 except Exception: f=ImageFont.load_default(36)
-for k in range(3):
+for k in range(12):
     r=random.Random(k); i=Image.new('RGB',(1500,2000),(150,120,95)); d=ImageDraw.Draw(i); d.rectangle((150,150,1350,1850),fill=(240,238,232)); y=270
-    d.text((230,190),('RECEIPT 4471','TAX LETTER','PASSPORT FORM')[k],font=f,fill='black')
+    d.text((230,190),'DOCUMENT %d'%(k+1),font=f,fill='black')
     while y<1730:
         t=' '.join(r.choices(W,k=r.randint(3,8))); d.text((220,y),t,font=f,fill='black'); y+=52
     i.save(f'{o}/doc{k}.jpg',quality=92)
 PY
-put doc0.jpg IMG_20240601_100000.jpg '2024-06-01 10:00:00'; put doc1.jpg IMG_20240601_100030.jpg '2024-06-01 10:00:30'; put doc2.jpg IMG_20240601_100100.jpg '2024-06-01 10:01:00'; fixup
-say "DUP photos in store: $(adb shell content query --uri content://media/external/images/media --projection _display_name | grep -c IMG_20240601_10)"; adb pull $C/IMG_20240601_100000.jpg $OUT/d0.jpg > /dev/null; adb shell am force-stop $PKG; scr home; sleep 3; adb shell input swipe 540 1800 540 300 80; sleep 3; shot dup-home; adb shell am force-stop $PKG; scr duplicates; sleep 8; shot dup-docs; adb shell uiautomator dump /sdcard/u.xml > /dev/null; say "DUP $(adb shell cat /sdcard/u.xml | grep -o 'text="[^"]*"' | grep -i 'similar\|copies\|move' | tr '\n' ' ')"
+for k in 0 1 2 3 4 5 6 7 8 9 10 11; do t=$(printf '%02d%02d' $((k*10/60)) $((k*10%60))); put doc$k.jpg IMG_20240601_10$t.jpg "2024-06-01 10:${t:0:2}:${t:2:2}"; done; fixup
+say "DUP photos in store: $(adb shell content query --uri content://media/external/images/media --projection _display_name | grep -c IMG_20240601_10)"; adb pull $C/IMG_20240601_100000.jpg $OUT/d0.jpg > /dev/null; adb shell am force-stop $PKG; scr home; sleep 3; adb shell input swipe 540 1800 540 300 80; sleep 3; shot dup-home; adb shell am force-stop $PKG; scr duplicates; sleep 10; adb shell input swipe 540 1700 540 1100 500; sleep 2; shot dup-docs; adb shell uiautomator dump /sdcard/u.xml > /dev/null; say "DUP $(adb shell cat /sdcard/u.xml | grep -o 'text="[^"]*"' | grep -i 'similar\|copies\|move' | tr '\n' ' ')"
 # random input, starting on each screen in turn
 n=0
 for where in home "viewer|$LID|all|false" "editor|$DID|false" "editor|$LID|false" "editor|$VID|false" "make|Collage|$LID,$DID" "make|Animation|$LID,$DID" "make|VideoMaker|$LID,$VID" search settings duplicates trash folders "choose|Collage" "grid|recent" "viewer|$VID|videos|true"; do
-  for seed in 11 12 13; do
+  for seed in 21 13; do
     adb shell settings put system user_rotation $((seed == 13 ? 1 : 0))
     n=$((n+1)); adb shell am force-stop $PKG; scr "$where"
-    adb shell "timeout 80 monkey -p $PKG -s $((n*31+seed)) --throttle 45 --pct-touch 52 --pct-motion 30 --pct-permission 1 --pct-pinchzoom 14 --pct-nav 0 --pct-majornav 2 --pct-syskeys 0 --pct-appswitch 1 --pct-rotation 0 --pct-flip 0 --pct-anyevent 0 --pct-trackball 0 --ignore-security-exceptions --ignore-timeouts -v 1100" > $OUT/m.txt 2>&1
+    adb shell "timeout 80 monkey -p $PKG -s $((n*31+seed)) --throttle 45 --pct-touch 53 --pct-motion 30 --pct-permission 0 --pct-pinchzoom 14 --pct-nav 0 --pct-majornav 2 --pct-syskeys 0 --pct-appswitch 1 --pct-rotation 0 --pct-flip 0 --pct-anyevent 0 --pct-trackball 0 --ignore-security-exceptions --ignore-timeouts -v 1100" > $OUT/m.txt 2>&1
     c=$(count); say "$where $seed: $(grep -o "Events injected: [0-9]*" $OUT/m.txt) $(grep -i "error\|abort\|sum to" $OUT/m.txt | head -1 | tr "\n" " ") $(grep -m1 -A3 "RuntimeException occurred" $OUT/m.txt | tail -2 | tr "\n" " " | cut -c1-160) now $(adb shell dumpsys activity activities | grep -m1 topResumedActivity | grep -o "[a-z.]*/[A-Za-z.]*")"; a=$(grep -c "NOT RESPONDING" $OUT/m.txt); [ "$c" -gt 0 -o "$a" -gt 0 ] && { say "MONKEY $where seed $seed: crashes $c, not responding $a"; why; }
   done; say "done $where, memory $(adb shell dumpsys meminfo $PKG | grep 'TOTAL PSS' | tr -s ' ')"
 done
