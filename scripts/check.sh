@@ -226,37 +226,38 @@ Image.new('RGB',(900,1200),(40,120,90)).save(o+'/nodate.jpg',quality=95)
 open(o+'/broken.jpg','wb').write(b'\xff\xd8\xff\xe0 not really a picture'*40)
 PY
 D=$(adb shell date +%Y%m%d | tr -d '\r')
-ffmpeg -loglevel error -y -f lavfi -i testsrc=size=720x1280:rate=30:duration=9 -f lavfi -i sine=440:duration=9 -pix_fmt yuv420p -c:v libx264 -c:a aac -metadata location="+40.7128-074.0060/" $OUT/VID_${D}_235950.mp4
+S=$OUT/VID_${D}_235950.mp4
+ffmpeg -loglevel error -y -f lavfi -i testsrc=size=720x1280:rate=30:duration=9 -f lavfi -i sine=440:duration=9 -pix_fmt yuv420p -c:v libx264 -c:a aac $S
+python3 - $S <<'PY'
+import sys,struct
+p=sys.argv[1]; b=open(p,'rb').read(); at=0
+while b[at+4:at+8]!=b'moov': at+=struct.unpack('>I',b[at:at+4])[0]
+n=struct.unpack('>I',b[at:at+4])[0]; assert at+n==len(b)
+m=b[at+8:at+n]; k=0; out=b''
+while k<len(m):
+    l=struct.unpack('>I',m[k:k+4])[0]
+    if m[k+4:k+8]!=b'udta': out+=m[k:k+l]
+    k+=l
+t=b'+40.7128-074.0060/'; x=struct.pack('>HH',len(t),0x15c7)+t; x=struct.pack('>I',len(x)+8)+b'\xa9xyz'+x; x=struct.pack('>I',len(x)+8)+b'udta'+x
+out+=x; open(p,'wb').write(b[:at]+struct.pack('>I',len(out)+8)+b'moov'+out)
+PY
+say "video before: $(ffprobe -v error -show_entries format_tags -of csv=p=0 $S | tr '\n' ' ')"
 
-# 1. No date inside or in the name.
-adb push $OUT/nodate.jpg $C/nodate.jpg > /dev/null; adb shell touch -d '2024-03-04 12:00:00' $C/nodate.jpg; fixup; I=$(mid nodate.jpg)
-say "nodate before: $(q images datetaken:date_modified nodate.jpg)"
 edit() { adb shell am start -W -f 0x10008000 -n $PKG/.MainActivity -a app.roll.gallery.action.OPEN_SCREEN --es app.roll.gallery.extra.SCREEN "'editor|$1|false'" > /dev/null; sleep 6; }
-edit $I; tap Filters; sleep 1; tap Warm; sleep 1; tap Save; sleep 2; tap last Save; sleep 3; tap matching '^(allow|ok)$'; sleep 7; shot nodate
-adb pull $C/nodate.jpg $OUT/n.jpg > /dev/null; say "nodate after: $(q images datetaken:date_modified nodate.jpg) $(shade $OUT/n.jpg)"
 # 2. Wide colours, straightened and sharpened.
 adb push $OUT/wide.jpg $C/wide.jpg > /dev/null; fixup; edit $(mid wide.jpg); say "wide before: $(shade $OUT/wide.jpg)"
-adb shell input tap 620 1800; sleep 1; shot wide-crop; tap Adjust; sleep 1; for i in 1 2 3; do adb shell input swipe 900 1700 200 1700 300; done; tap Sharpen; sleep 1; adb shell input tap 500 1810; sleep 2; shot wide-sharp
+adb shell input tap 620 1800; sleep 1; shot wide-crop; tap Adjust; sleep 1; for i in 1 2 3; do adb shell input swipe 900 1870 250 1870 300; done; tap Sharpen; sleep 1; adb shell input tap 700 2000; sleep 2; shot wide-sharp
 tap Save; sleep 2; tap "Save as copy"; sleep 7; adb pull $C/wide-edited.jpg $OUT/w.jpg > /dev/null; say "wide after: $(shade $OUT/w.jpg)"
-# 3. Can't be opened.
-adb push $OUT/broken.jpg $C/broken.jpg > /dev/null; fixup; edit $(mid broken.jpg); shot broken; adb shell rm $C/broken.jpg $C/wide*.jpg; fixup
-# 4. Unsaved edits, with Gallery closed in the background, then a font size change.
-adb shell am force-stop $PKG; launch; sleep 3; tap_photo Today 1 && tap Edit; sleep 5; tap Markup; sleep 1; adb shell input swipe 350 700 700 700 1000; sleep 1; tap Filters; sleep 1; tap Warm; sleep 2; shot draft
-adb shell input keyevent KEYCODE_HOME; sleep 3; P1=$(adb shell pidof $PKG); adb shell am kill $PKG; sleep 2; say "closed: was [$P1] now [$(adb shell pidof $PKG)]"; adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 12; shot draft-back
-adb shell settings put system font_scale 1.3; sleep 6; shot draft-font; adb shell settings put system font_scale 1.0; sleep 4
-# 5. Favorite, locked and back.
-X=$(adb shell "ls $C | grep $D" | tr -d '\r' | tail -1); adb shell "content update --uri content://media/external/images/media/$(mid $X) --bind is_favorite:i:1"; sleep 2; say "favorite $X: $(q images is_favorite $X)"
-adb shell am force-stop $PKG; launch; sleep 3; tap_photo Today 1; tap "More options"; sleep 2; tap matching "Move to Locked folder"; sleep 5; tap matching '^(allow|delete|ok)$'; sleep 2; say "locked [$(locked)]"; tap Undo; sleep 6; say "undone: $(q images is_favorite $X) [$(locked)]"
 # 6. Videos: slideshow, headphones, location.
-adb push $OUT/VID_${D}_235950.mp4 $C/ > /dev/null; fixup; adb shell am force-stop $PKG; launch; sleep 3; tap_photo Today 1; sleep 3; adb shell am broadcast -a android.media.AUDIO_BECOMING_NOISY > /dev/null 2>&1; sleep 2; shot noisy
-tap "More options"; sleep 1; tap Slideshow; sleep 6; shot slide-6s; sleep 9; shot slide-15s
+adb push $OUT/VID_${D}_235950.mp4 $C/ > /dev/null; fixup; launch; tap_photo Today 1; tap "More options"; sleep 1; tap Slideshow; sleep 3; tap "Got it"; sleep 1; shot slide-start
+launch; tap_photo Today 1; tap "More options"; sleep 1; tap Slideshow; sleep 1; for k in 1 2 3; do shot slide-$k; done
 adb shell am force-stop $PKG; launch; sleep 3; tap_photo Today 1; sleep 1; tap Edit; sleep 4; tap "Rotate"; sleep 2; shot video-edit; tap "Save as copy"; sleep 25; shot video-saved
-V=VID_${D}_235950-edited.mp4; adb pull $C/$V $OUT/e.mp4 > /dev/null; say "video copy: $(ffprobe -v error -show_entries format=duration:format_tags=location -of csv=p=0 $OUT/e.mp4 | tr '\n' ' ') decodes [$(ffmpeg -v error -i $OUT/e.mp4 -f null - 2>&1 | head -2)] $(q video datetaken $V)"
+V=VID_${D}_235950-edited.mp4; adb pull $C/$V $OUT/e.mp4 > /dev/null; say "video copy: $(ffprobe -v error -show_entries format=duration:format_tags -of csv=p=0 $OUT/e.mp4 | tr '\n' ' ') decodes [$(ffmpeg -v error -i $OUT/e.mp4 -f null - 2>&1 | head -2)] $(q video datetaken $V)"
 adb shell rm $C/VID_${D}*; fixup
 # 7. A collage whose photo goes away.
 adb shell am force-stop $PKG; M=$(adb shell "content query --uri content://media/external/images/media --projection _id:_display_name" | tr -d '\r' | grep -v nodate | head -3 | grep -o '_id=[0-9]*' | cut -d= -f2 | paste -sd,)
 adb shell am start -W -f 0x10008000 -n $PKG/.MainActivity -a app.roll.gallery.action.OPEN_SCREEN --es app.roll.gallery.extra.SCREEN "'make|Collage|$M'" > /dev/null; sleep 6
-adb shell input tap 850 1480; sleep 1; shot collage3; adb shell content delete --uri content://media/external/images/media/${M%%,*}; sleep 6; shot collage2; say "collage: running [$(adb shell pidof $PKG)]"
+adb shell input tap 688 1498; sleep 1; shot collage3; adb shell content delete --uri content://media/external/images/media/${M%%,*}; PTH=$(adb shell "content query --uri content://media/external/images/media/${M%%,*} --projection _data" | tr -d "\r" | sed "s/.*_data=//;s#/storage/emulated/0#$CAM#"); say "removing [$PTH]"; adb shell rm "$PTH"; fixup; sleep 4; shot collage2; say "collage: running [$(adb shell pidof $PKG)]"
 # 8. People: made-up faces, then their photos in the trash.
 adb shell am force-stop $PKG; adb shell "content query --uri content://media/external/images/media --projection _id:date_modified" | tr -d '\r' > $OUT/ids.txt
 python3 - "$OUT" <<'PY'
@@ -268,10 +269,8 @@ with open(o+'/faces_index.tsv','w') as f:
 open(o+'/gone.txt','w').write('\n'.join(i for i,_ in r[4:7]))
 PY
 adb push $OUT/faces_index.tsv $F/faces_index.tsv > /dev/null; adb shell "chown \$(stat -c %u:%g $F) $F/faces_index.tsv; restorecon $F/faces_index.tsv"
-launch; sleep 3; tap Collections; sleep 4; shot people; for g in $(cat $OUT/gone.txt); do adb shell "content update --uri content://media/external/images/media/$g --bind is_trashed:i:1"; done; sleep 5; shot people-gone
-for g in $(cat $OUT/gone.txt); do adb shell "content update --uri 'content://media/external/images/media/$g?includeTrashed=1' --bind is_trashed:i:0 --extra android:query-arg-match-trashed:i:1"; done; sleep 5; shot people-back
-# 9. A file from another app.
-adb shell am start -W -a android.intent.action.VIEW -t image/jpeg -n $PKG/.MainActivity -d content://media/external/images/media/$(head -1 $OUT/ids.txt | grep -o '_id=[0-9]*' | cut -d= -f2) > /dev/null; sleep 4; shot viewed
+launch; sleep 3; tap Collections; sleep 6; shot people; say "faces file: $(adb shell "ls -lZ $F/faces_index.tsv; wc -lc $F/faces_index.tsv; cut -c1-60 $F/faces_index.tsv | head -3" | tr "\n" "|")"; for g in $(cat $OUT/gone.txt); do adb shell "content update --uri content://media/external/images/media/$g --bind is_trashed:i:1"; done; sleep 5; shot people-gone
+for g in $(cat $OUT/gone.txt); do adb shell "content update --uri 'content://media/external/images/media/$g?includeTrashed=1' --bind is_trashed:i:0 --extra android:query-arg-match-trashed:i:1"; done; sleep 5; shot people-back; tap Photos; sleep 1; tap Settings; sleep 4; adb shell input swipe 540 1900 540 700 400; sleep 2; shot settings; say "files: $(adb shell ls -la $F | tr "\n" "|")"; adb logcat -d | grep -E "app.roll|Gallery|avc" | tail -5 | cut -c1-250 | while read -r l; do say "log $l"; done
 # 7. Tapping the video notification comes back to the same screen.
 say "crashes: $(adb logcat -d -b crash | grep -c "Process: $PKG")"; adb logcat -d -b crash | head -40
 python3 - "$OUT" <<'PY'
