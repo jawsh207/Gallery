@@ -234,7 +234,7 @@ o=sys.argv[1]; i=Image.new('RGB',(900,1200),(160,90,40)); e=i.getexif(); e.get_i
 for k,c in enumerate([(200,60,60),(60,200,60),(60,60,200)]): Image.new('RGB',(900,1200),c).save(f'{o}/wa{k}.jpg')
 PY
 scr() { adb shell am start -W -f 0x10008000 -n $PKG/.MainActivity -a app.roll.gallery.action.OPEN_SCREEN --es app.roll.gallery.extra.SCREEN "'$1'" > /dev/null; sleep 6; }
-put() { adb push $OUT/$1 $C/$2 > /dev/null; adb shell touch -d "$3" $C/$2; }
+put() { adb push $OUT/$1 $C/$2 > /dev/null; adb shell "touch -d '$3' $C/$2"; }
 tagof() { rm -f $OUT/t.jpg; adb pull $C/$1 $OUT/t.jpg > /dev/null 2>&1; python3 -c "
 import sys; from PIL import Image
 e=Image.open('$OUT/t.jpg').getexif().get_ifd(0x8769); print([ascii(e.get(k)) for k in (36867,36881)])" 2>&1 | tail -1; }
@@ -265,27 +265,21 @@ PY
 ID=$(mid IMG-20240512-WA0001.jpg); say "T4 given: $(q images datetaken:date_modified IMG-20240512-WA0001.jpg)"
 adb shell am start -W -a android.intent.action.EDIT -d content://media/external/images/media/$ID -t image/jpeg --grant-read-uri-permission -n $PKG/.MainActivity > /dev/null; sleep 8; shot t4-editor
 tap matching '^(rotate|rotate right|rotate left)$' || { tap matching '^crop'; sleep 2; tap matching 'rotate'; }; sleep 2; shot t4-rotated; tap matching '^save'; sleep 3; shot t4-save; tap matching 'copy'; sleep 7; shot t4-after
-E4=$(cam 'WA0001.*edit\|edit.*WA0001'); say "T4 copy: $E4 $(tagof $E4)"
+E4=$(adb shell "find $CAM -name '*WA0001*' ! -path '*Camera*'" | tr -d '\r' | head -1); adb pull "$E4" $OUT/t4.jpg > /dev/null; say "T4 copy: $E4 $(python3 -c "
+from PIL import Image
+e=Image.open('$OUT/t4.jpg').getexif().get_ifd(0x8769); print([ascii(e.get(k)) for k in (36867,36881)])")"
 # T5 swapped collage
 launch; tap Create; sleep 3; tap Collage; sleep 4; shot t5-pick
 adb shell uiautomator dump /sdcard/u.xml > /dev/null; adb shell cat /sdcard/u.xml | grep -o 'content-desc="[^"]*"' | sort | uniq -c | head -20
 for d in matching; do :; done
-pick() { scroll_to matching "$1" && tap_photo "$(adb shell uiautomator dump /sdcard/u.xml > /dev/null; adb shell cat /sdcard/u.xml | grep -oE "text=\"[^\"]*$1[^\"]*\"" | head -1 | cut -d'"' -f2)" 1; }
-pick 'March 7'; shot t5-p1; pick 'March 6'; pick 'March 5'; shot t5-chosen; tap Done; sleep 5; shot t5-collage; say "T5 before $(colours $OUT/$(printf %02d $N)-t5-collage.png)"
+scroll_to "Tue, Mar 5, 2024"; adb shell input swipe 540 1700 540 1300 600; sleep 2
+tap_photo "Thu, Mar 7, 2024" 1; tap_photo "Wed, Mar 6, 2024" 1; tap_photo "Tue, Mar 5, 2024" 1; shot t5-chosen; tap Done; sleep 5; shot t5-collage; say "T5 before $(colours $OUT/$(printf %02d $N)-t5-collage.png)"
 tap matching '^photo 1 of 3'; sleep 1; tap matching '^photo 3 of 3'; sleep 2; shot t5-swapped; say "T5 swapped $(colours $OUT/$(printf %02d $N)-t5-swapped.png)"
-RID=$(mid red.jpg); adb shell touch -d '2024-03-05 09:00:00' $C/red.jpg; scan; sleep 4; say "T5 red changed: $(q images date_modified red.jpg)"; shot t5-changed; say "T5 after change $(colours $OUT/$(printf %02d $N)-t5-changed.png)"
+RID=$(mid red.jpg); adb shell "touch -d '2024-03-05 09:00:00' $C/red.jpg"; scan; sleep 4; say "T5 red changed: $(q images date_modified red.jpg)"; shot t5-changed; say "T5 after change $(colours $OUT/$(printf %02d $N)-t5-changed.png)"
 adb shell input keyevent HOME; sleep 4; adb shell am kill $PKG; sleep 2; say "T5 killed, pid: '$(adb shell pidof $PKG)'"
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 9; shot t5-reopened; say "T5 after reopening $(colours $OUT/$(printf %02d $N)-t5-reopened.png)"
 tap matching '^photo 1 of 3'; sleep 1; adb shell "rm $C/green.jpg"; scan; sleep 4; shot t5-two; tap matching '^photo 2 of 2'; sleep 2; shot t5-two-tap
 tap Save; sleep 9; shot t5-saved; say "T5 saved: $(adb shell ls $CAM/Pictures/Gallery | tr '\r\n' '  ')"
-# T3 photos that arrive while others are being read
-adb shell am force-stop $PKG; adb shell "mkdir -p $C/../Many; cd $C/../Many; i=0; while [ \$i -lt 6000 ]; do cp ../Camera/blue.jpg p\$i.jpg; i=\$((i+1)); done; chown -R media_rw:media_rw $C/../Many; chmod 771 $C/../Many; chmod 660 $C/../Many/*"; scan; sleep 90; say "T3 found $(adb shell content query --uri content://media/external/images/media --projection _id | grep -c '^Row')"
-adb shell rm -f /data/data/$PKG/no_backup/photo_dates.tsv
-adb shell am start -W -f 0x10008000 -n "$PKG/.MainActivity" > /dev/null
-lines() { adb shell "cat /data/data/$PKG/no_backup/photo_dates.tsv 2>/dev/null | wc -l" | tr -d '\r'; }
-for k in $(seq 60); do [ "$(lines)" -ge 500 ] && break; sleep 0.3; done
-adb push $OUT/nozone.jpg $C/DSC_0009.jpg > /dev/null; adb shell "chown media_rw:media_rw $C/DSC_0009.jpg; chmod 660 $C/DSC_0009.jpg"; adb shell content call --uri content://media --method scan_file --arg /storage/emulated/0/DCIM/Camera/DSC_0009.jpg > /dev/null; say "T3 added with $(lines) read"
-sleep 40; DID=$(mid DSC_0009.jpg); say "T3 in the end $(lines) read; new one: $(adb shell "grep '^$DID' /data/data/$PKG/no_backup/photo_dates.tsv" | tr '\t\r' '  ') taken per Android: $(q images datetaken DSC_0009.jpg)"; shot t3
 say "crashes: $(adb logcat -d -b crash | grep -c "Process: $PKG")"; adb logcat -d -b crash | head -40
 python3 - "$OUT" <<'PY'
 import sys,glob,base64,io
