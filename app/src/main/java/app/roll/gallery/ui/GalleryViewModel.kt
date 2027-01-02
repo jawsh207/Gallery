@@ -895,13 +895,13 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
             is Undo.Untrash -> Unit
             is Undo.Unlock -> unlockItems(undo.items)
             is Undo.MoveBack -> viewModelScope.launch {
-                withContext(Dispatchers.IO) {
+                val failures = withContext(Dispatchers.IO) {
                     // The items were moved, so their current entries are found by id.
                     val now = loadLibrary().items.associateBy { it.id }
-                    undo.items.mapNotNull { now[it.id] }.groupBy { undo.paths[it.id] }.forEach { (path, group) ->
-                        if (path != null) writer.move(group, path)
-                    }
+                    undo.items.mapNotNull { now[it.id] }.groupBy { undo.paths[it.id] }
+                        .entries.sumOf { (path, group) -> if (path == null) 0 else writer.move(group, path) }
                 }
+                if (failures > 0) _messages.emit(Message(getApplication<Application>().resources.getQuantityString(R.plurals.move_failed, failures, failures)))
             }
         }
     }
@@ -977,9 +977,9 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
 
     private val renderer = EditRenderer(app)
 
-    /** [media] at editing-preview size (2048 pixels on its longer side), or null if it can't be read. */
+    /** [media] at editing-preview size (see [EditRenderer.decodePreview]), or null if it can't be read. */
     suspend fun editPreview(media: Media): Bitmap? = withContext(Dispatchers.IO) {
-        runCatching { renderer.decode(media, 2048) }.getOrNull()
+        runCatching { renderer.decodePreview(media) }.getOrNull()
     }
 
     /** What saving an edit over [media] would lose (see [EditRenderer.replacing]). */

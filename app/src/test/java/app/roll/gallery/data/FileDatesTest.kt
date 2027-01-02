@@ -114,4 +114,11 @@ class FileDatesTest {
         assertEquals(at(2024, 5, 12, 0) to false, dated("IMG-20240512-WA0001.jpg", at(2026, 1, 1, 9)))
         assertEquals(sent to false, dated("holiday.jpg", sent))
     }
+
+    @Test
+    fun aVideosOwnDateIsRead() {
+        assertEquals(at(2024, 5, 12, 14, 30), videoDateMillis("20240512T143000.000Z"))
+        assertNull(videoDateMillis("19040101T000000.000Z"))
+        assertNull(videoDateMillis("yesterday"))
+    }
 }

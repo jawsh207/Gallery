@@ -1,5 +1,9 @@
 package app.roll.gallery.ui.editor
 
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import app.roll.gallery.data.videoLength
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -98,8 +102,14 @@ fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> 
     var position by remember { mutableLongStateOf(0L) }
     var confirmLeave by remember { mutableStateOf(false) }
     val making by viewModel.making.collectAsStateWithLifecycle()
-    val duration = media.durationMs.coerceAtLeast(1)
-    val end = edits.endMs ?: duration
+    // Some videos don't say how long they are. Until that's worked out they play to their end.
+    val length by produceState(media.durationMs, media.id) {
+        if (media.durationMs <= 0) value = withContext(Dispatchers.IO) { videoLength(context, media) }
+    }
+    val duration = length.coerceAtLeast(1)
+    val end = edits.endMs ?: if (length > 0) length else Long.MAX_VALUE
+    // Those can't be played from the middle either, and so not cut at the start.
+    var canCutStart by remember { mutableStateOf(true) }
 
     val player = remember(media.id) {
         ExoPlayer.Builder(context)
@@ -120,6 +130,10 @@ fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> 
         player.addListener(object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 playing = playWhenReady
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) canCutStart = player.isCurrentMediaItemSeekable
             }
         })
         onDispose { player.release() }
@@ -209,9 +223,10 @@ fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> 
                 }
             }
             RangeSlider(
-                value = edits.startMs.toFloat()..end.toFloat(),
+                value = edits.startMs.toFloat()..end.coerceAtMost(duration).toFloat(),
+                enabled = length > 0,
                 onValueChange = { range ->
-                    val start = range.start.toLong()
+                    val start = if (canCutStart) range.start.toLong() else 0L
                     val stop = range.endInclusive.toLong().coerceAtLeast(start + MIN_LENGTH_MS).coerceAtMost(duration)
                     edits = edits.copy(startMs = start.coerceAtMost(stop - MIN_LENGTH_MS).coerceAtLeast(0), endMs = if (stop >= duration) null else stop)
                 },

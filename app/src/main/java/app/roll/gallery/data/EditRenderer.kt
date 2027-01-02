@@ -1,5 +1,6 @@
 package app.roll.gallery.data
 
+import kotlin.math.sqrt
 import android.graphics.ColorSpace
 import java.time.ZoneId
 import java.io.File
@@ -26,15 +27,20 @@ class EditRenderer(private val context: Context) {
     private val resolver = context.contentResolver
 
     /** [media] decoded upright (its orientation tag applied) with its longer side at most [maxSide] pixels. */
-    fun decode(media: Media, maxSide: Int): Bitmap {
+    fun decode(media: Media, maxSide: Int): Bitmap = decode(media) { w, h -> fitScale(w, h, maxSide, longest = maxSide) }
+
+    /** [media] at the size the editor works on: about a screenful, or more of the length of a long screenshot, which would be a blur. */
+    fun decodePreview(media: Media): Bitmap = decode(media) { w, h -> fitScale(w, h, PREVIEW_SIDE, longest = PREVIEW_SIDE * 2) }
+
+    /** [media] decoded upright, shrunk by what [scale] makes of its width and height. */
+    private fun decode(media: Media, scale: (Int, Int) -> Float): Bitmap {
         val source = ImageDecoder.createSource(resolver, media.uri)
         return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             // Software pixels: they're drawn into a new bitmap, which hardware bitmaps can't be.
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            val longest = max(info.size.width, info.size.height)
-            if (longest > maxSide) {
-                val scale = maxSide.toFloat() / longest
-                decoder.setTargetSize((info.size.width * scale).roundToInt(), (info.size.height * scale).roundToInt())
+            val by = scale(info.size.width, info.size.height)
+            if (by < 1f) {
+                decoder.setTargetSize((info.size.width * by).roundToInt().coerceAtLeast(1), (info.size.height * by).roundToInt().coerceAtLeast(1))
             }
         }
     }
@@ -78,8 +84,8 @@ class EditRenderer(private val context: Context) {
     /**
      * What saving over [media] would lose that an edit should keep. Besides formats other than
      * those [canOverwrite] accepts, it's ruled out for photos that would lose something for good:
-     * a motion photo's video, the movement of an animated one, the detail of one bigger than
-     * [MAX_SAVE_SIDE], and the location of one Android won't let Gallery read whole. Those are
+     * a motion photo's video, the movement of an animated one, the detail of one too big
+     * to save at full size ([saveScale]), and the location of one Android won't let Gallery read whole. Those are
      * saved as a copy instead. An HDR photo only loses its extra brightness, so that's the user's
      * choice.
      */
@@ -89,7 +95,7 @@ class EditRenderer(private val context: Context) {
             val size = openPhoto(media).use { pictureSize(it) }
             val head = openPhoto(media).use { it.readNBytes(HEAD_BYTES) }
             when {
-                max(size.first, size.second) !in 1..MAX_SAVE_SIDE -> Replacing.Never
+                size.first <= 0 || size.second <= 0 || saveScale(size.first, size.second, media.mimeType) < 1f -> Replacing.Never
                 readMotionVideo(resolver, media) != null || isAnimated(head) -> Replacing.Never
                 hasHdr(head) -> Replacing.LosesHdr
                 else -> Replacing.Whole
@@ -100,7 +106,7 @@ class EditRenderer(private val context: Context) {
     private fun openPhoto(media: Media) = requireNotNull(resolver.openInputStream(media.uri)) { "can't open the file" }
 
     /**
-     * Saves [edits] of [media] at full size (up to [MAX_SAVE_SIDE] pixels). Over the original
+     * Saves [edits] of [media] at full size (or as near as [saveScale] allows). Over the original
      * when [asCopy] is false (the caller must already have write access, and [replacing] must
      * allow it); otherwise as a new "-edited" file in the same album, or in Pictures/Edited when
      * Android won't put photos in that album's folder. The result is written to a file of
@@ -114,7 +120,7 @@ class EditRenderer(private val context: Context) {
         val plain = File(work, "${System.nanoTime()}.${format.extension}")
         val tagged = File(work, "tagged-${plain.name}")
         try {
-            val result = apply(decode(media, MAX_SAVE_SIDE), edits, consume = true)
+            val result = apply(decode(media) { w, h -> saveScale(w, h, media.mimeType) }, edits, consume = true)
             val size = result.width to result.height
             plain.writeSynced { out -> check(result.compress(format.compress, 95, out)) }
             result.recycle()
@@ -208,7 +214,8 @@ class EditRenderer(private val context: Context) {
     }
 
     private companion object {
-        const val MAX_SAVE_SIDE = 8192
+        /** The longer side of what the editor works on. */
+        const val PREVIEW_SIDE = 2048
 
         /** How much of the start of a file is searched for what it holds besides one picture. */
         const val HEAD_BYTES = 256 * 1024
@@ -231,6 +238,28 @@ class EditRenderer(private val context: Context) {
         )
     }
 }
+
+/**
+ * How much to shrink a [width] × [height] picture, 1 for not at all. One whose longer side is at
+ * most [side] stays as it is, and so does a longer one with no more pixels than a 4:3 photo of that
+ * size: a scrolling screenshot is very long but not big, and shrunk to [side] its writing couldn't
+ * be read. No side ends up longer than [longest].
+ */
+fun fitScale(width: Int, height: Int, side: Int, longest: Int): Float {
+    val long = max(width, height)
+    if (long <= side) return 1f
+    val room = side.toDouble() * side * 3 / 4
+    val byArea = sqrt(room / (width.toDouble() * height))
+    return max(side.toDouble() / long, minOf(byArea, longest.toDouble() / long)).coerceAtMost(1.0).toFloat()
+}
+
+/**
+ * How much a [width] × [height] photo of [mimeType] is shrunk when it's saved, 1 for not at all:
+ * past 8192 pixels on a side a photo takes more memory than Android gives an app, unless it's
+ * narrow. Nothing longer than Android can draw on is made, or than a WebP can be.
+ */
+fun saveScale(width: Int, height: Int, mimeType: String): Float =
+    fitScale(width, height, side = 8192, longest = if (mimeType.equals("image/webp", ignoreCase = true)) 16_000 else 32_000)
 
 /** What saving an edit over a photo would lose: nothing, its HDR, or something that rules it out. */
 enum class Replacing { Whole, LosesHdr, Never }
