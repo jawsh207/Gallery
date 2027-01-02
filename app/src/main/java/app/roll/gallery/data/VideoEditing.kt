@@ -91,7 +91,8 @@ suspend fun exportVideo(context: Context, media: Media, edits: VideoEdits, onPro
         video += Crop(l, r, b, t)
     }
     if (edits.speed != 1f) {
-        if (edits.muted) {
+        // The linked pair times the picture by the sound, and never finishes when there isn't any.
+        if (edits.muted || !withContext(Dispatchers.IO) { hasSound(context, media) }) {
             video += SpeedChangeEffect(edits.speed)
         } else {
             // An Android Pair, so its parts are read by name.
@@ -112,6 +113,19 @@ suspend fun exportVideo(context: Context, media: Media, edits: VideoEdits, onPro
             runCatching { setVideoDate(made, media.takenAt) }
             if (place != null) runCatching { addVideoLocation(made, place) }
         }
+    }
+}
+
+/** Whether the video [media] has sound; screen recordings often have none. */
+private fun hasSound(context: Context, media: Media): Boolean {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, media.uri)
+        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes"
+    } catch (_: Exception) {
+        false
+    } finally {
+        runCatching { retriever.release() }
     }
 }
 

@@ -257,23 +257,29 @@ say "T5 copied camera photo: $(q images datetaken:date_modified DSC_0001.jpg) $(
 for v in sound silent; do launch; scr "editor|$(vid $v.mp4)|false"; tap matching '^2(\.0)?×$'; sleep 1; tap "Save as copy"; sleep 35; shot t1-$v; say "T1 $v: [$(adb shell ls $C | tr -d '\r' | grep "$v-edited" | tr '\n' ' ')]"; done
 adb logcat -d | grep -iE "ExportException|Transformer.*(error|stuck|Muxer)" | tail -3 | cut -c1-250 | while read -r l; do say "T1 log $l"; done
 # T2 a widget tapped while a movie is made
-launch; scr "make|VideoMaker|$(vid long.mp4),$(vid sound.mp4)"; tap Save; sleep 8; shot t2-making; say "T2 service before: $(adb shell dumpsys activity services $PKG | grep -c MakingService)"; scr "grid|favorites"; sleep 5; say "T2 service after: $(adb shell dumpsys activity services $PKG | grep -c MakingService)"; sleep 60; say "T2 movies: [$(adb shell ls $CAM/Movies/Gallery 2>/dev/null | tr -d '\r' | tr '\n' ' ')]"; shot t2-after
-# T3 a turned photo as wallpaper
-launch; scr "viewer|$(mid turned.jpg)|all|false"; shot t3-viewer; tap "More options"; sleep 1; tap "Set as wallpaper"; sleep 2; tap matching '^home screen$'; sleep 8; adb shell input keyevent HOME; sleep 4; shot t3-home
-python3 - "$OUT" <<'PY' | while read -r l; do say "T3 $l"; done
-import sys,glob
-from PIL import Image
-i=Image.open(glob.glob(sys.argv[1]+'/*t3-home.png')[0]).convert('RGB'); w,h=i.size
-for n,(x,y) in dict(topleft=(60,h//4),topright=(w-60,h//4),bottomleft=(60,h*2//3),bottomright=(w-60,h*2//3)).items(): print(n,i.getpixel((x,y)))
-PY
+launch; scr "make|VideoMaker|$(vid long.mp4),$(vid sound.mp4)"; tap Save; sleep 8; shot t2-making; say "T2 service before: $(adb shell dumpsys activity services $PKG | grep -c MakingService)"; scr "grid|favorites"; sleep 5; say "T2 service after: $(adb shell dumpsys activity services $PKG | grep -c MakingService)"; sleep 200; say "T2 movies: [$(adb shell ls $CAM/Movies/Gallery 2>/dev/null | tr -d '\r' | tr '\n' ' ')]"; shot t2-after
 # T8 back from the maker
 launch; scr "choose|Collage"; adb shell input tap 135 560; sleep 1; adb shell input tap 405 560; sleep 1; shot t8-chosen; tap Done; sleep 4; shot t8-maker; adb shell input keyevent BACK; sleep 4; shot t8-back
-# T6 an album whose name starts with a dot
-launch; scr "newalbum|.trip"; adb shell input tap 135 560; sleep 1; tap Done; sleep 2; tap Move; sleep 3; tap matching '^(allow|ok)$'; sleep 7; say "T6: $(adb shell "ls -a $CAM/Pictures; find $CAM -path '*trip*'" | tr -d '\r' | tr '\n' ' ')"; shot t6
 # T7 locking a big video twice over
-launch; scr "viewer|$(vid long.mp4)|all|false"; for k in 1 2; do adb shell input tap 1010 220; sleep 1; tap matching "Move to Locked folder"; done; sleep 15; tap matching '^(allow|delete|ok)$'; sleep 8; tap matching '^(allow|delete|ok)$'; sleep 10; shot t7; say "T7 locked: $(locked)"
-# T9 saving over a photo with no time zone, handed over by another app
-launch; adb shell am start -W -f 0x10008000 --grant-read-uri-permission --grant-write-uri-permission -n $PKG/.MainActivity -a android.intent.action.EDIT -t image/jpeg -d content://media/external/images/media/$(mid DSC_0002.jpg) > /dev/null; sleep 6; tap Rotate; sleep 2; shot t9-editor; tap Save; sleep 2; tap Save; sleep 9; say "T9: $(q images datetaken:date_modified DSC_0002.jpg) $(tagof DSC_0002.jpg)"
+launch; scr "viewer|$(vid long.mp4)|all|false"; for k in 1 2; do adb shell input tap 1010 220; sleep 1; tap matching "Move to Locked folder"; sleep 1; shot t7-busy$k; done; sleep 20; tap matching '^(allow|delete|ok)$'; sleep 8; tap matching '^(allow|delete|ok)$'; sleep 10; shot t7; say "T7 locked: $(locked)"
+# T9 a copy of a photo with no time zone, handed over by another app
+launch; adb shell am start -W -f 0x10008000 -n $PKG/.MainActivity -a android.intent.action.EDIT -t image/jpeg -d content://media/external/images/media/$(mid DSC_0001.jpg) > /dev/null; sleep 6; tap Rotate; sleep 2; tap "Save as copy"; sleep 9; E=$(adb shell find $CAM -name 'DSC_0001-edited*' | tr -d '\r' | head -1); say "T9: [$E] $(q images datetaken:date_modified $(basename "$E"))"; adb pull "$E" $OUT/t9.jpg > /dev/null; say "T9 exif $(python3 -c "
+from PIL import Image
+e=Image.open('$OUT/t9.jpg').getexif().get_ifd(0x8769); print([ascii(e.get(k)) for k in (36867,36881)])")"
+# T13 colour names
+scr "editor|$(mid red.jpg)|false"; tap Markup; sleep 2; tap Blue; sleep 1; shot t13
+# T10 taking a name away
+adb shell am force-stop $PKG; adb shell "content query --uri content://media/external/images/media --projection _id:date_modified" | tr -d '\r' > $OUT/ids.txt
+python3 - "$OUT" <<'PY'
+import sys,re,struct,base64
+o=sys.argv[1]; r=re.findall(r'_id=(\d+), date_modified=(\d+)',open(o+'/ids.txt').read()); e=lambda k:base64.b64encode(struct.pack('<128f',*[1.0 if i==k else 0.0 for i in range(128)])).decode().rstrip('=')
+with open(o+'/faces_index.tsv','w') as f:
+    for n,(i,m) in enumerate(r): f.write(f'{i}\t{m}\t'+(f'0.3000,0.3000,0.3000,0.3000:{e(0)}\tc' if n<6 else '')+'\n')
+open(o+'/people_edits.tsv','w').write(f'name\tp1\tAnna\ntag\t{r[0][0]}\t{e(0)}\tp1\n'); open(o+'/gone.txt','w').write(r[0][0])
+PY
+for f in faces_index people_edits; do adb push $OUT/$f.tsv $F/$f.tsv > /dev/null; adb shell "chown \$(stat -c %u:%g $F) $F/$f.tsv; restorecon $F/$f.tsv"; done
+
+launch; sleep 3; tap Collections; sleep 6; shot t10-named; tap Anna; sleep 4; tap matching '^(more options|rename|change name|add a name|edit name)$'; sleep 2; shot t10-menu; tap matching '^(rename|change name|edit name)$'; sleep 2; for k in 1 2 3 4 5 6; do adb shell input keyevent DEL; done; sleep 1; shot t10-empty; tap Save; sleep 4; shot t10-after
 # T4 a collage with the phone in a right-to-left language
 adb shell cmd locale set-app-locales $PKG --user 0 --locales fa-IR; adb shell am force-stop $PKG; scr "make|Collage|$(mid red.jpg),$(mid green.jpg)"; shot t4-preview; tap Save; sleep 9; M=$(adb shell ls $CAM/Pictures/Gallery | tr -d '\r' | grep '^Collage' | tail -1); adb pull $CAM/Pictures/Gallery/$M $OUT/col.jpg > /dev/null
 python3 - "$OUT" <<'PY' | while read -r l; do say "T4 $l"; done

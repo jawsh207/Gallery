@@ -457,4 +457,20 @@
     <string name="shortcut_collage">Collage</string>
     <string name="shortcut_collage_long">Make a collage</string>
     <string name="shortcut_locked">Locked</string>
+
+    <!-- Shown while something takes a while -->
+    <string name="locking">Moving to the Locked folder…</string>
+    <string name="unlocking">Moving out of the Locked folder…</string>
+    <string name="copying">Copying…</string>
+    <string name="moving">Moving…</string>
+
+    <!-- Read aloud by screen readers -->
+    <string name="collage_photo">Photo <xliff:g id="number" example="1">%1$d</xliff:g> of <xliff:g id="count" example="4">%2$d</xliff:g></string>
+    <string name="collage_layout_number">Layout <xliff:g id="number" example="1">%1$d</xliff:g> of <xliff:g id="count" example="4">%2$d</xliff:g></string>
+    <string name="color_white">White</string>
+    <string name="color_black">Black</string>
+    <string name="color_red">Red</string>
+    <string name="color_yellow">Yellow</string>
+    <string name="color_green">Green</string>
+    <string name="color_blue">Blue</string>
 </resources>

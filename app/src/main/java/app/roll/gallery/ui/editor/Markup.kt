@@ -1,5 +1,10 @@
 package app.roll.gallery.ui.editor
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import app.roll.gallery.data.Edits
 import app.roll.gallery.data.ontoPhoto
 import app.roll.gallery.data.placing
@@ -53,8 +58,15 @@ import app.roll.gallery.data.Mark
 /** What a touch does in Markup: draw a line, highlight, or place text. */
 enum class MarkTool { Pen, Highlighter, Text }
 
-/** The colours Markup offers. */
-val MARK_COLORS = listOf(Color.White, Color.Black, Color(0xFFE53935), Color(0xFFFDD835), Color(0xFF43A047), Color(0xFF1E88E5))
+/** A colour marks can be drawn in, and its [label] for screen readers. */
+enum class MarkColor(val color: Color, @param:StringRes val label: Int) {
+    White(Color.White, R.string.color_white),
+    Black(Color.Black, R.string.color_black),
+    Red(Color(0xFFE53935), R.string.color_red),
+    Yellow(Color(0xFFFDD835), R.string.color_yellow),
+    Green(Color(0xFF43A047), R.string.color_green),
+    Blue(Color(0xFF1E88E5), R.string.color_blue),
+}
 
 /** Pen and highlighter widths, and text size, as shares of the shorter side of what's shown. */
 private const val PEN_WIDTH = 0.008f
@@ -183,13 +195,16 @@ fun MarkupTools(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (swatch in MARK_COLORS) {
+            for (choice in MarkColor.entries) {
+                val swatch = choice.color
+                val name = stringResource(choice.label)
                 Box(
                     Modifier
                         .size(28.dp)
                         .background(swatch, CircleShape)
                         .border(if (swatch == color) 3.dp else 1.dp, if (swatch == color) Color.White else Color.Gray, CircleShape)
-                        .clickable { onColor(swatch) },
+                        .selectable(selected = swatch == color, role = Role.RadioButton) { onColor(swatch) }
+                        .semantics { contentDescription = name },
                 )
             }
             IconButton(onClick = onUndo, enabled = hasMarks) {

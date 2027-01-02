@@ -1,5 +1,6 @@
 package app.roll.gallery.data
 
+import android.content.Context
 import java.io.IOException
 import android.content.ContentResolver
 import android.content.IntentSender
@@ -14,7 +15,9 @@ import android.provider.MediaStore.MediaColumns
  * files directly: each change is a request the system confirms with the user, unless the
  * app has "Media management" access, in which case the system approves it without asking.
  */
-class MediaStoreSource(private val resolver: ContentResolver) {
+class MediaStoreSource(private val context: Context) {
+    private val resolver = context.contentResolver
+
 
     /**
      * Every photo and video, trashed ones included, newest first. One query for both, so the
@@ -63,20 +66,22 @@ class MediaStoreSource(private val resolver: ContentResolver) {
                 val w = c.getInt(width)
                 val h = c.getInt(height)
                 val fileName = c.getString(name).orEmpty()
-                // The date inside the photo (which Android reads), else one in its name, else when
-                // the file last changed, which also gives the time if the name has only that day.
+                // The date inside the photo as Android read it, else a date and time in its name,
+                // else the date inside as Gallery read it (see [PhotoDates]), else a day in its
+                // name, else when the file last changed, which also gives the time on that day.
                 val inside = c.getLong(taken).takeIf { it > 0 }
                 val named = if (inside == null) dateFromName(fileName, zone) else null
                 val onlyDay = named != null && isOnlyADay(fileName, named, zone)
                 val changed = modifiedSec * 1000
+                val read = if (inside == null && !isVideo && (named == null || onlyDay)) PhotoDates.known(context, rowId, modifiedSec) else null
                 all += Media(
                     id = rowId,
                     isVideo = isVideo,
                     mimeType = c.getString(mime) ?: if (isVideo) "video/*" else "image/*",
-                    takenAt = inside ?: named?.takeUnless { onlyDay && dayOf(it, zone) == dayOf(changed, zone) } ?: changed,
+                    takenAt = inside ?: read ?: named?.takeUnless { onlyDay && dayOf(it, zone) == dayOf(changed, zone) } ?: changed,
                     modifiedAt = modifiedSec,
                     addedAt = c.getLong(added),
-                    timeKnown = inside != null || (named != null && !onlyDay),
+                    timeKnown = inside != null || read != null || (named != null && !onlyDay),
                     width = if (sideways) h else w,
                     height = if (sideways) w else h,
                     durationMs = if (isVideo) c.getLong(duration) else 0,

@@ -209,6 +209,8 @@ fun PersonScreen(
             initial = person.name.orEmpty(),
             confirmLabel = stringResource(R.string.save),
             fieldLabel = stringResource(R.string.person_name),
+            // Emptied, it takes their name away again.
+            allowEmpty = person.name != null,
             onConfirm = { name ->
                 naming = false
                 // A named person is known by their id from now on.

@@ -1,5 +1,7 @@
 package app.roll.gallery.ui.components
 
+import app.roll.gallery.ui.access.PhotoAccess
+import app.roll.gallery.ui.access.photoAccess
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,7 +27,7 @@ fun AskForNotifications(viewModel: GalleryViewModel) {
     LaunchedEffect(shouldAsk) {
         if (shouldAsk != true) return@LaunchedEffect
         // Not on top of the photo access question; there's nothing to look at until that's answered.
-        if (context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED) return@LaunchedEffect
+        if (context.photoAccess() == PhotoAccess.None) return@LaunchedEffect
         viewModel.askedNotifications()
         if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             launcher.launch(Manifest.permission.POST_NOTIFICATIONS)

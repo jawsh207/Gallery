@@ -41,7 +41,7 @@ data class Media(
     val addedAt: Long = 0,
     /**
      * Whether [takenAt] is the moment it was taken. False when only the day was known (from its name)
-     * or nothing was, and it's when the file last changed.
+     * or nothing was, and it's when the file last changed (or now, for one another app handed over).
      */
     val timeKnown: Boolean = true,
 ) {

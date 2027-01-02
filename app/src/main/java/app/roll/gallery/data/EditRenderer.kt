@@ -171,18 +171,19 @@ class EditRenderer(private val context: Context) {
      * upright, so orientation is reset. A photo with no date inside it gets the one it's shown
      * under ([media]'s), or Android would take the edit's own time and move it to today. So would one
      * whose date has no time zone, which gets that too (see [missingOffset]). One another app handed
-     * over doesn't say when it's from, so that's left out.
+     * over may not say when it's from ([Media.timeKnown]): then it gets no date it didn't have, and
+     * the phone's own time zone.
      */
     private fun copyExif(source: ExifInterface, file: File, media: Media) {
         val original = source.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
         val zone = ZoneId.systemDefault()
         val date = when {
-            media.externalUri != null -> emptyList()
+            original == null && media.externalUri != null && !media.timeKnown -> emptyList()
             original == null -> exifDateTime(media.takenAt, zone).let { (time, offset) ->
                 listOf(ExifInterface.TAG_DATETIME_ORIGINAL to time, ExifInterface.TAG_OFFSET_TIME_ORIGINAL to offset)
             }
             source.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL) != null -> emptyList()
-            else -> listOfNotNull(missingOffset(original, media.takenAt, zone)?.let { ExifInterface.TAG_OFFSET_TIME_ORIGINAL to it })
+            else -> listOfNotNull(missingOffset(original, if (media.externalUri == null || media.timeKnown) media.takenAt else 0, zone)?.let { ExifInterface.TAG_OFFSET_TIME_ORIGINAL to it })
         }
         val kept = KEPT_TAGS.mapNotNull { tag -> source.getAttribute(tag)?.let { tag to it } } + date
         if (kept.isEmpty()) return

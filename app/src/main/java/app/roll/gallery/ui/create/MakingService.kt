@@ -15,7 +15,7 @@ import kotlin.math.roundToInt
 /**
  * Keeps Gallery running while it makes or saves a video. Android freezes an app soon after it
  * leaves the screen, which would stop a long video part way; a foreground service with a
- * notification prevents that. It does nothing else: the work itself is run by the view model,
+ * notification prevents that. It does nothing else: the work itself is run by [Making],
  * which starts this, updates the progress shown and stops it.
  */
 class MakingService : Service() {

@@ -193,7 +193,7 @@ fun EditorScreen(
     var saveMenu by remember { mutableStateOf(false) }
 
     var markTool by rememberSaveable { mutableStateOf(MarkTool.Pen) }
-    var markColor by remember { mutableStateOf(MARK_COLORS[2]) }
+    var markColor by remember { mutableStateOf(MarkColor.Red.color) }
 
     val source = preview
     // Highlights, shadows and sharpening change each pixel, so they're worked out in the

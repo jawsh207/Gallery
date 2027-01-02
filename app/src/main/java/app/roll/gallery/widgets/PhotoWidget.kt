@@ -102,7 +102,7 @@ abstract class PhotoWidget : AppWidgetProvider() {
         suspend fun loadLibrary(context: Context): Library? {
             if (context.photoAccess() == PhotoAccess.None) return null
             val prefs = AppSettings(context).albumPrefs.first()
-            return MediaStoreSource(context.contentResolver).load().copy(albumPrefs = prefs)
+            return MediaStoreSource(context).load().copy(albumPrefs = prefs)
         }
 
         /**

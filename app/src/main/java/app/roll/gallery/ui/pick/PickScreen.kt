@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.pick
 
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,6 +32,12 @@ import app.roll.gallery.data.Media
 import app.roll.gallery.intents.ExternalRequest
 import app.roll.gallery.ui.components.EmptyState
 
+/** Keeps a selection, unless it's too big for what Android lets a screen keep. */
+private val ChosenSaver = Saver<Set<Long>, LongArray>(
+    save = { ids -> if (ids.size <= 5000) ids.toLongArray() else null },
+    restore = { it.toSet() },
+)
+
 /**
  * Shown when another app asks to choose photos or videos ("Choose from Gallery"): the library,
  * narrowed to the kinds it asked for, in the usual grid. With one allowed, a tap hands it back;
@@ -42,7 +49,8 @@ import app.roll.gallery.ui.components.EmptyState
 fun PickScreen(library: Library, request: ExternalRequest.Pick, onDone: (List<Media>?) -> Unit, title: String? = null) {
     val items = remember(library.items, request) { library.items.filter { request.kinds.accepts(it) } }
     var zoom by rememberSaveable { mutableStateOf(GridZoom.Days) }
-    var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
+    // Kept while what was chosen is used, so coming back from making something doesn't lose it.
+    var selectedIds by rememberSaveable(stateSaver = ChosenSaver) { mutableStateOf(emptySet<Long>()) }
     val selected = items.filter { it.id in selectedIds }
     val heading = when {
         title != null && selected.isEmpty() -> title

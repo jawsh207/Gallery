@@ -1,5 +1,6 @@
 package app.roll.gallery.ui
 
+import app.roll.gallery.ui.components.BusyPill
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -343,6 +344,8 @@ fun GalleryApp(
                 }
             }
         }
+        val busy by viewModel.busy.collectAsStateWithLifecycle()
+        busy.lastOrNull()?.let { BusyPill(stringResource(it), Modifier.align(Alignment.TopCenter)) }
         SnackbarHost(
             snackbar,
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp),

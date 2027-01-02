@@ -65,7 +65,7 @@ fun ListRow(
     }
 }
 
-/** A dialog asking for one line of text, such as an album name. */
+/** A dialog asking for one line of text, such as an album name; empty is only taken if [allowEmpty]. */
 @Composable
 fun TextInputDialog(
     title: String,
@@ -74,6 +74,7 @@ fun TextInputDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
     fieldLabel: String? = null,
+    allowEmpty: Boolean = false,
 ) {
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
@@ -89,7 +90,7 @@ fun TextInputDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(text.trim()) }, enabled = text.isNotBlank()) { Text(confirmLabel) }
+            TextButton(onClick = { onConfirm(text.trim()) }, enabled = allowEmpty || text.isNotBlank()) { Text(confirmLabel) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
