@@ -265,9 +265,8 @@ PY
 launch; tap Create; sleep 3; tap Collage; sleep 4; shot t5-pick
 adb shell uiautomator dump /sdcard/u.xml > /dev/null; adb shell cat /sdcard/u.xml | grep -o 'content-desc="[^"]*"' | sort | uniq -c | head -20
 for d in matching; do :; done
-scroll_to "Tue, Mar 5, 2024"; shot s0; adb shell input swipe 540 1700 540 900 600; sleep 2; shot s1; adb shell input swipe 540 1700 540 900 300; sleep 2; shot s2
-day() { local at; at=$(find_node "$1") && adb shell input tap 1030 ${at#* }; sleep 2; }
-day "Thu, Mar 7, 2024"; day "Wed, Mar 6, 2024"; day "Tue, Mar 5, 2024"; shot t5-chosen; tap Done; sleep 5; shot t5-collage; say "T5 before $(colours $OUT/$(printf %02d $N)-t5-collage.png)"
+scroll_to "Tue, Mar 5, 2024"; adb shell input swipe 540 1700 540 900 300; sleep 2
+tap_photo "Tue, Mar 5, 2024" 1; adb shell input swipe 540 1700 540 900 300; sleep 2; tap_photo "Wed, Mar 6, 2024" 1; tap_photo "Thu, Mar 7, 2024" 1; shot t5-chosen; tap Done; sleep 5; shot t5-collage; say "T5 before $(colours $OUT/$(printf %02d $N)-t5-collage.png)"
 tap matching '^photo 1 of 3'; sleep 1; tap matching '^photo 3 of 3'; sleep 2; shot t5-swapped; say "T5 swapped $(colours $OUT/$(printf %02d $N)-t5-swapped.png)"
 RID=$(mid red.jpg); adb shell "touch -d '2024-03-05 09:00:00' $C/red.jpg"; scan; sleep 4; say "T5 red changed: $(q images date_modified red.jpg)"; shot t5-changed; say "T5 after change $(colours $OUT/$(printf %02d $N)-t5-changed.png)"
 adb shell input keyevent HOME; sleep 4; adb shell am kill $PKG; sleep 2; say "T5 killed, pid: '$(adb shell pidof $PKG)'"
