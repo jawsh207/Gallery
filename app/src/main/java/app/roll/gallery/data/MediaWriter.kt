@@ -40,7 +40,7 @@ class MediaWriter(private val context: Context) {
                 context.openOriginal(item).use { input ->
                     resolver.openOutputStream(target).use { output -> input.copyTo(requireNotNull(output)) }
                 }
-                resolver.publish(target, item.takenAt)
+                context.publish(target, item.takenAt)
             } catch (e: Exception) {
                 resolver.delete(target, null, null)
                 throw e

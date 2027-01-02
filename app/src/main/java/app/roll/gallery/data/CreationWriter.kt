@@ -108,7 +108,7 @@ class CreationWriter(private val context: Context) {
         val target = runCatching { resolver.insert(collection, values) }.getOrNull() ?: return null
         return try {
             resolver.openOutputStream(target, "w").use { out -> write(requireNotNull(out)) }
-            resolver.publish(target, now)
+            context.publish(target, now)
             target
         } catch (e: Exception) {
             resolver.delete(target, null, null)

@@ -3,7 +3,9 @@ package app.roll.gallery.data
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FileDatesTest {
@@ -43,5 +45,14 @@ class FileDatesTest {
         val (date, offset) = exifDateTime(at(2024, 5, 12, 14, 30), java.time.ZoneOffset.ofHours(-4))
         assertEquals("2024:05:12 10:30:00", date)
         assertEquals("-04:00", offset)
+    }
+
+    @Test
+    fun datesAreOnlyOfferedWhereTheyCanBeWritten() {
+        assertTrue(canSetDate("image/jpeg"))
+        assertTrue(canSetDate("video/mp4"))
+        assertFalse(canSetDate("image/gif"))
+        assertFalse(canSetDate("image/heic"))
+        assertFalse(canSetDate("video/x-matroska"))
     }
 }

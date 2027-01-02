@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.viewer
 
+import app.roll.gallery.data.canSetDate
 import app.roll.gallery.data.isName
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
@@ -298,7 +299,8 @@ fun ViewerScreen(
         if (set is MediaSet.Album) {
             add(BarAction(Icons.Outlined.PhotoAlbum, stringResource(R.string.album_use_as_cover)) { viewModel.setAlbumCover(current) })
         }
-        if (shared && current.externalUri == null) {
+        // Left out for a GIF, say, which has nowhere to put a date.
+        if (shared && current.externalUri == null && canSetDate(current.mimeType)) {
             add(BarAction(Icons.Outlined.EditCalendar, stringResource(R.string.edit_date)) { editingDate = true })
         }
     }

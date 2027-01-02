@@ -168,7 +168,7 @@ class LockedFolder(private val context: Context) {
         try {
             resolver.writeFile(target, file)
             check(resolver.openFileDescriptor(target, "r")?.use { it.statSize } == file.length()) { "the new file isn't whole" }
-            resolver.publish(target, media.takenAt)
+            context.publish(target, media.takenAt)
             // Gallery's own file now, so this needs no asking. Not worth failing for.
             if (media.isFavorite) {
                 runCatching { resolver.update(target, ContentValues().apply { put(MediaColumns.IS_FAVORITE, 1) }, null, null) }
