@@ -328,6 +328,7 @@
     <string name="making">Making your video…</string>
     <string name="made_collage">Collage saved to Pictures/Gallery</string>
     <string name="made_video">Video saved to Movies/Gallery</string>
+    <string name="edit_cant_open">This photo can\'t be opened for editing</string>
     <string name="made_failed">Couldn\'t make it</string>
     <string name="collage_layout">Layout</string>
     <string name="collage_shape">Shape</string>

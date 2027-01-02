@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.collections
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import app.roll.gallery.data.stillThere
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -74,7 +75,7 @@ fun DuplicatesScreen(viewModel: GalleryViewModel, library: Library, onBack: () -
     }
     // Only what was changed by hand is kept, by photo: looking again (after any change in the
     // library) works out the rest afresh but must never tick a photo someone chose to keep.
-    var chosen by remember { mutableStateOf(emptyMap<Long, Boolean>()) }
+    var chosen by rememberSaveable { mutableStateOf(emptyMap<Long, Boolean>()) }
     val marked = remember(groups, chosen) {
         groups.orEmpty().flatMap { g -> g.items.filter { chosen[it.id] ?: (it.id != g.keep.id) } }.map { it.id }.toSet()
     }

@@ -1,5 +1,9 @@
 package app.roll.gallery.ui
 
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.graphics.Color
 import app.roll.gallery.ui.locked.LockQuestions
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -150,14 +154,14 @@ fun GalleryApp(
     val request = remember(intent) { parseRequest(context, intent) }
     // Another app's file needs no photo access: that app lends access to just this file.
     if (request is ExternalRequest.View) {
-        val media = remember(request) { externalMedia(context, request.uri, request.mimeType) }
+        val media = handedOver(request.uri, request.mimeType) ?: return
         ToastMessages(viewModel)
         ExternalViewer(media, viewModel, onClose = { finish(null) })
         return
     }
     // Likewise a photo handed over to edit ("Edit" on a screenshot, or a share).
     if (request is ExternalRequest.Edit) {
-        val media = remember(request) { externalMedia(context, request.uri, request.mimeType) }
+        val media = handedOver(request.uri, request.mimeType) ?: return
         ToastMessages(viewModel)
         EditorScreen(
             viewModel, media,
@@ -227,6 +231,8 @@ fun GalleryApp(
         }
     }
     BackHandler(enabled = stack.size > 1, onBack = back)
+    // For work that closes its own screen once it's done: by then another one may be on top.
+    val closing: (Screen) -> () -> Unit = { screen -> { if (stack.lastOrNull() === screen) back() } }
     // A widget or icon shortcut named a screen: open it over Photos, once. The extra is taken off
     // so going back to Photos and recomposing doesn't open it again; the check against the top of
     // the stack covers the stack being restored with it already open.
@@ -311,8 +317,8 @@ fun GalleryApp(
                     val media = loaded.items.firstOrNull { it.id == screen.id }
                     when {
                         media == null -> LaunchedEffect(Unit) { back() }
-                        media.isVideo -> VideoEditorScreen(viewModel, media, onClose = back)
-                        else -> EditorScreen(viewModel, media, onClose = back, moods = screen.moods)
+                        media.isVideo -> VideoEditorScreen(viewModel, media, onClose = closing(screen))
+                        else -> EditorScreen(viewModel, media, onClose = closing(screen), moods = screen.moods)
                     }
                 }
                 is Screen.Choose -> ChooseScreen(viewModel, loaded, screen.kind, onBack = back) { chosen ->
@@ -323,14 +329,14 @@ fun GalleryApp(
                 }
                 is Screen.Make -> {
                     val byId = remember(loaded.items) { loaded.items.associateBy { it.id } }
-                    val chosen = screen.ids.mapNotNull { byId[it] }
+                    val chosen = screen.ids.mapNotNull { byId[it] }.take(screen.kind.most)
                     if (chosen.size < screen.kind.least) {
                         LaunchedEffect(Unit) { back() }
                     } else {
                         when (screen.kind) {
-                            Creation.Collage -> CollageScreen(viewModel, chosen, onBack = back)
-                            Creation.Animation -> AnimationScreen(viewModel, chosen, onBack = back)
-                            Creation.VideoMaker -> VideoMakerScreen(viewModel, chosen, onBack = back)
+                            Creation.Collage -> CollageScreen(viewModel, chosen, onBack = closing(screen))
+                            Creation.Animation -> AnimationScreen(viewModel, chosen, onBack = closing(screen))
+                            Creation.VideoMaker -> VideoMakerScreen(viewModel, chosen, onBack = closing(screen))
                             Creation.Moods -> LaunchedEffect(Unit) { back() }
                         }
                     }
@@ -342,6 +348,21 @@ fun GalleryApp(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp),
         )
     }
+}
+
+/**
+ * What's known about the file at [uri] another app handed over (see [externalMedia]), or null
+ * with a loading sign until that app has answered. It may have to fetch the file first, as cloud
+ * storage apps do, so it's asked in the background.
+ */
+@Composable
+private fun handedOver(uri: Uri, mimeType: String?): Media? {
+    val context = LocalContext.current
+    val media by produceState<Media?>(null, uri) { value = withContext(Dispatchers.IO) { externalMedia(context, uri, mimeType) } }
+    if (media == null) {
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) { LoadingIndicator() }
+    }
+    return media
 }
 
 /**

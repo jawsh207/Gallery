@@ -76,7 +76,8 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
             return Result.retry()
         }
         val photos = library.items.filter { !it.isVideo }
-        val ids = photos.mapTo(HashSet()) { it.id }
+        // What was found in a trashed photo is kept, as it may come back; it isn't looked at there.
+        val ids = (library.items + library.trash).mapTo(HashSet()) { it.id }
         val textIndex = TextIndex(context)
         val faceIndex = FaceIndex(context)
         val descriptionIndex = DescriptionIndex(context)

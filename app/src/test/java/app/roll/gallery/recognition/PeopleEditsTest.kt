@@ -56,4 +56,19 @@ class PeopleEditsTest {
         val edits = PeopleEdits(names = mapOf("p5" to "A", "p6" to "B"))
         assertEquals("p7", newPersonId(edits, now = 5))
     }
+
+    @Test
+    fun movingSomeoneTheirFirstFaceIsNotTakenForThem() {
+        val many = (1L..4L).associateWith { FaceEntry(it, 0, listOf(face(alice))) } +
+            (11L..13L).associateWith { FaceEntry(it, 0, listOf(face(bob))) }
+        val (a, b) = buildPeople(many)
+        assertEquals("1#0", a.key)
+        // Photo 1, which an unnamed person goes by, is moved to the other one.
+        val (edits, key) = moveToPerson(PeopleEdits(), many, a, setOf(1L), b, "")
+        val after = buildPeople(many, edits)
+        assertEquals(setOf(2L, 3L, 4L), findPerson(after, key!!)?.photoIds)
+        assertEquals(setOf(1L, 11L, 12L, 13L), findPerson(after, "11#0")?.photoIds)
+        // With every photo moved, nobody is left to show.
+        assertNull(moveToPerson(PeopleEdits(), many, a, a.photoIds, null, "Alice").second)
+    }
 }

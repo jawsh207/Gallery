@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.search
 
+import app.roll.gallery.data.isName
 import androidx.compose.runtime.produceState
 import app.roll.gallery.data.DayFinder
 import kotlinx.coroutines.Dispatchers
@@ -103,9 +104,11 @@ fun SearchScreen(viewModel: GalleryViewModel, library: Library, onBack: () -> Un
     // its best matches join the others.
     val described by viewModel.described.collectAsStateWithLifecycle()
     val descriptionMatches by viewModel.descriptionMatches.collectAsStateWithLifecycle()
-    LaunchedEffect(query, described) {
+    val people by viewModel.people.collectAsStateWithLifecycle()
+    LaunchedEffect(query, described, people, library.albums) {
         kotlinx.coroutines.delay(400)
-        viewModel.searchDescriptions(query, isDescriptionQuery(query, words, locale))
+        val named = isName(query, library.albums.map { it.name }, people.mapNotNull { it.name }, locale)
+        viewModel.searchDescriptions(query, !named && isDescriptionQuery(query, words, locale))
     }
     val extra = if (descriptionMatches.first == query.trim()) descriptionMatches.second else emptySet()
     // Off the main thread, so typing stays smooth in a big library; the last results stay up

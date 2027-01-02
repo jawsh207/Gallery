@@ -138,6 +138,28 @@ fun removeFromPerson(edits: PeopleEdits, faces: Map<Long, FaceEntry>, person: Pe
 }
 
 /**
+ * Moves [person]'s faces in [photoIds] to [target], or, when that's null, to someone new called
+ * [newName]. [person] gets an id from the faces they keep: someone only grouped automatically goes
+ * by their first face, and if that's one that moved they'd be taken for [target]. Returns the edits
+ * and [person]'s id, or null when they keep no faces.
+ */
+fun moveToPerson(
+    edits: PeopleEdits,
+    faces: Map<Long, FaceEntry>,
+    person: Person,
+    photoIds: Set<Long>,
+    target: Person?,
+    newName: String,
+): Pair<PeopleEdits, String?> {
+    val (moved, kept) = person.faceKeys.partition { it.substringBefore('#').toLongOrNull() in photoIds }
+    val (withPerson, id) = if (kept.isEmpty()) edits to null else ensureId(edits, faces, person.copy(faceKeys = kept))
+    val marks = moved.mapNotNull { markOf(faces, it) }
+    if (target == null) return tagAsNewPerson(withPerson, marks, newName).first to id
+    val (withTarget, targetId) = ensureId(withPerson, faces, target)
+    return tagFaces(withTarget, marks, targetId) to id
+}
+
+/**
  * Joins [from] into [into]: every face of [from] is tagged as [into], and [into] keeps its name,
  * or takes [from]'s if it has none. Returns the edits and [into]'s id.
  */

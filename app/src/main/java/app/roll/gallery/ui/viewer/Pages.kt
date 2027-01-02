@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.viewer
 
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.media3.common.PlaybackException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -132,10 +133,20 @@ fun PhotoPage(
  * One video. While it's the page on screen ([active]) it plays, with a play/pause button and a
  * seek bar that show and hide with the rest of the viewer's controls ([controlsVisible]).
  * The player is released as soon as the page is swiped away, and pauses when the app leaves
- * the screen, which stays on while it plays. One the phone can't play says so. Until the first frame is drawn, the thumbnail covers the video surface.
+ * the screen, which stays on while it plays, or when headphones are unplugged. One the phone
+ * can't play says so. Until the first frame is drawn, the thumbnail covers the video surface.
+ * For a slideshow, [mustPlay] sets a paused one going, and [onFinished] runs when it has played to
+ * the end or can't be played.
  */
 @Composable
-fun VideoPage(media: Media, active: Boolean, controlsVisible: Boolean, gestures: Modifier) {
+fun VideoPage(
+    media: Media,
+    active: Boolean,
+    controlsVisible: Boolean,
+    gestures: Modifier,
+    mustPlay: Boolean = false,
+    onFinished: () -> Unit = {},
+) {
     val context = LocalContext.current
     val player = remember(active, media.id) {
         if (!active) return@remember null
@@ -144,6 +155,7 @@ fun VideoPage(media: Media, active: Boolean, controlsVisible: Boolean, gestures:
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
                 /* handleAudioFocus = */ true,
             )
+            .setHandleAudioBecomingNoisy(true)
             .build()
             .apply {
                 setMediaItem(MediaItem.fromUri(media.uri))
@@ -152,6 +164,8 @@ fun VideoPage(media: Media, active: Boolean, controlsVisible: Boolean, gestures:
             }
     }
     DisposableEffect(player) { onDispose { player?.release() } }
+    LaunchedEffect(player, mustPlay) { if (mustPlay) player?.play() }
+    val finished by rememberUpdatedState(onFinished)
 
     var playing by remember(player) { mutableStateOf(false) }
     var ended by remember(player) { mutableStateOf(false) }
@@ -172,6 +186,7 @@ fun VideoPage(media: Media, active: Boolean, controlsVisible: Boolean, gestures:
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 ended = playbackState == Player.STATE_ENDED
+                if (ended) finished()
                 player?.duration?.takeIf { it > 0 }?.let { duration = it }
             }
 
@@ -187,6 +202,7 @@ fun VideoPage(media: Media, active: Boolean, controlsVisible: Boolean, gestures:
 
             override fun onPlayerError(error: PlaybackException) {
                 failed = true
+                finished()
             }
         }
         player?.addListener(listener)

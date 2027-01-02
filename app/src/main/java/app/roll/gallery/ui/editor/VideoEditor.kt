@@ -1,5 +1,8 @@
 package app.roll.gallery.ui.editor
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
+import app.roll.gallery.ui.components.rememberWithLocation
 import app.roll.gallery.ui.viewer.SystemBarsVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -87,7 +90,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> Unit) {
     val context = LocalContext.current
-    var edits by remember(media.id) { mutableStateOf(VideoEdits()) }
+    // Kept if Android closes Gallery while it's away, or starts this screen over.
+    var edits by rememberSaveable(media.id, stateSaver = VideoEditsSaver) { mutableStateOf(VideoEdits()) }
     var playing by remember { mutableStateOf(true) }
     var position by remember { mutableLongStateOf(0L) }
     var confirmLeave by remember { mutableStateOf(false) }
@@ -96,13 +100,23 @@ fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> 
     val end = edits.endMs ?: duration
 
     val player = remember(media.id) {
-        ExoPlayer.Builder(context).build().apply {
+        ExoPlayer.Builder(context).setHandleAudioBecomingNoisy(true).build().apply {
             setMediaItem(MediaItem.fromUri(media.uri))
             prepare()
             playWhenReady = true
         }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
+    DisposableEffect(player) {
+        // It pauses by itself when headphones are unplugged; the button has to follow.
+        player.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                playing = playWhenReady
+            }
+        })
+        onDispose { player.release() }
+    }
+    // Reading the original whole takes a permission, without which the copy has no location.
+    val withLocation = rememberWithLocation(R.string.copy_no_location_title, R.string.copy_no_location_body, R.string.copy_no_location_go)
     // Stops, sound included, when the app leaves the screen.
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { playing = false }
     LaunchedEffect(playing) { player.playWhenReady = playing }
@@ -132,7 +146,7 @@ fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> 
                 Button(
                     onClick = {
                         playing = false
-                        viewModel.saveVideoEdits(media, edits) { if (it) onClose() }
+                        withLocation { viewModel.saveVideoEdits(media, edits) { if (it) onClose() } }
                     },
                     enabled = !edits.isUnchanged && making == null,
                     modifier = Modifier.padding(end = 8.dp),
@@ -234,6 +248,12 @@ fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> 
         }
     }
 }
+
+/** Keeps a video's edits with the screen's saved state. */
+private val VideoEditsSaver = listSaver<VideoEdits, Any?>(
+    save = { listOf(it.startMs, it.endMs, it.quarterTurns, it.crop.name, it.muted, it.speed) },
+    restore = { VideoEdits(it[0] as Long, it[1] as Long?, it[2] as Int, VideoCrop.valueOf(it[3] as String), it[4] as Boolean, it[5] as Float) },
+)
 
 /** The shortest a trimmed video can be. */
 private const val MIN_LENGTH_MS = 500L

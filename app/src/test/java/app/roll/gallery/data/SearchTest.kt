@@ -80,4 +80,20 @@ class SearchTest {
         assertEquals(false, isDescriptionQuery("june favorites", SearchWords.ENGLISH, Locale.ENGLISH))
         assertEquals(true, isDescriptionQuery("beach 2024", SearchWords.ENGLISH, Locale.ENGLISH))
     }
+
+    @Test
+    fun namesAreNotDescriptions() {
+        val albums = listOf("Camera", "Summer in Rome")
+        val people = listOf("Anna Smith", "Rose")
+        fun named(query: String) = isName(query, albums, people, Locale.ENGLISH)
+        assertEquals(true, named(" camera "))
+        assertEquals(true, named("summer in rome"))
+        assertEquals(true, named("anna"))
+        assertEquals(true, named("Smith Anna"))
+        assertEquals(true, named("rose"))
+        assertEquals(false, named("rome"))
+        assertEquals(false, named("rose garden"))
+        assertEquals(false, named("ann"))
+        assertEquals(false, named(" "))
+    }
 }

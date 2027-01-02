@@ -163,7 +163,9 @@ private fun <T> Choice(options: List<T>, selected: T, name: @Composable (T) -> S
 @Composable
 fun CollageScreen(viewModel: GalleryViewModel, photos: List<Media>, onBack: () -> Unit) {
     val layouts = remember(photos.size) { collageLayouts(photos.size) }
-    var layout by rememberSaveable { mutableIntStateOf(0) }
+    var chosenLayout by rememberSaveable { mutableIntStateOf(0) }
+    // A photo deleted meanwhile leaves fewer of them, and fewer layouts.
+    val layout = if (chosenLayout in layouts.indices) chosenLayout else 0
     var shape by rememberSaveable { mutableStateOf(CollageShape.Square) }
     var gap by rememberSaveable { mutableFloatStateOf(0.4f) }
     var corners by rememberSaveable { mutableFloatStateOf(0.3f) }
@@ -196,7 +198,7 @@ fun CollageScreen(viewModel: GalleryViewModel, photos: List<Media>, onBack: () -
             Label(stringResource(R.string.collage_layout))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(layouts) { index, cells ->
-                    LayoutIcon(cells, selected = index == layout) { layout = index }
+                    LayoutIcon(cells, selected = index == layout) { chosenLayout = index }
                 }
             }
             Label(stringResource(R.string.collage_shape))

@@ -236,12 +236,13 @@ fun PersonScreen(
             exclude = person,
             onPick = { pick ->
                 moving = false
-                when (pick) {
+                val key = when (pick) {
                     is PersonPick.Existing -> viewModel.moveToPerson(person, selectedIds, pick.person, "")
                     is PersonPick.New -> viewModel.moveToPerson(person, selectedIds, null, pick.name)
-                    else -> {}
+                    else -> person.key
                 }
                 selectedIds = emptySet()
+                if (key != null) onKeyChange(key) else onBack()
             },
             onDismiss = { moving = false },
         )

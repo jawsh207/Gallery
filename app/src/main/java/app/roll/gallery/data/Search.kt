@@ -67,6 +67,17 @@ fun isDescriptionQuery(query: String, words: SearchWords, locale: Locale): Boole
     }
 }
 
+/**
+ * Whether [query] is the name of one of [albums], or of one of [people] (any of the words in a
+ * person's name will do: "anna" for "Anna Smith"). Then it asks for those, and photos that merely
+ * look like the word, such as flowers for someone called Rose, would be in the way.
+ */
+fun isName(query: String, albums: Collection<String>, people: Collection<String>, locale: Locale): Boolean {
+    fun words(text: String) = text.trim().lowercase(locale).split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val asked = words(query)
+    return asked.isNotEmpty() && (albums.any { words(it) == asked } || people.any { words(it).containsAll(asked) })
+}
+
 /** How one search word is tested against an item. */
 private fun termMatcher(
     term: String,

@@ -16,7 +16,7 @@ import org.json.JSONObject
  * The Locked folder: photos and videos kept in Gallery's own private storage instead of the
  * shared media store, so other apps (and Gallery's other screens) can't see them. The one place
  * Gallery keeps files of its own. Each item is its file plus a small ".json" note of what the
- * media store knew about it (name, type, dates, size, folder), so it can be put back as it was.
+ * media store knew about it (name, type, dates, size, folder, favorite), so it can be put back as it was.
  *
  * The folder is left out of Android's backups and moves to a new phone with nothing: removing
  * Gallery deletes it. Screens check the screen lock before showing it.
@@ -61,6 +61,7 @@ class LockedFolder(private val context: Context) {
                 put("duration", media.durationMs)
                 put("path", media.path)
                 put("album", media.albumName)
+                put("favorite", media.isFavorite)
                 put(ORIGINAL, media.uri.toString())
             }
             note.writeSynced { it.write(json.toString().toByteArray()) }
@@ -168,6 +169,10 @@ class LockedFolder(private val context: Context) {
             resolver.writeFile(target, file)
             check(resolver.openFileDescriptor(target, "r")?.use { it.statSize } == file.length()) { "the new file isn't whole" }
             resolver.publish(target, media.takenAt)
+            // Gallery's own file now, so this needs no asking. Not worth failing for.
+            if (media.isFavorite) {
+                runCatching { resolver.update(target, ContentValues().apply { put(MediaColumns.IS_FAVORITE, 1) }, null, null) }
+            }
         } catch (e: Exception) {
             resolver.delete(target, null, null)
             throw e
@@ -194,7 +199,7 @@ class LockedFolder(private val context: Context) {
             path = json.optString("path"),
             fileName = json.optString("name", file.name),
             sizeBytes = file.length(),
-            isFavorite = false,
+            isFavorite = json.optBoolean("favorite"),
             isTrashed = false,
             expiresAt = 0,
             externalUri = Uri.fromFile(file),

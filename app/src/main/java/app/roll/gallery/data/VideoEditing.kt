@@ -1,5 +1,7 @@
 package app.roll.gallery.data
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
@@ -67,7 +69,8 @@ fun centreCropNdc(width: Int, height: Int, ratio: Float?): FloatArray {
 /**
  * Saves [edits] of the video [media] as a new MP4 in the app's cache, with Media3's Transformer:
  * trimmed, turned, cropped (after turning, so the shape is of the turned video), sped up or
- * slowed down (the sound with it, keeping its pitch), and with or without sound. [onProgress]
+ * slowed down (the sound with it, keeping its pitch), and with or without sound. Where it was
+ * filmed is carried over, if Gallery may read it (see [addVideoLocation]). [onProgress]
  * gets 0 to 1. Returns the file, or null if it failed.
  */
 @OptIn(UnstableApi::class)
@@ -103,7 +106,10 @@ suspend fun exportVideo(context: Context, media: Media, edits: VideoEdits, onPro
         .build()
     val composition = Composition.Builder(EditedMediaItemSequence.Builder(edited).build()).build()
     val output = File(context.cacheDir, "making/${System.nanoTime()}.mp4").apply { parentFile?.mkdirs() }
-    return runTransformer(context, composition, output, onProgress)
+    val place = withContext(Dispatchers.IO) { videoLocation(context, media) }
+    return runTransformer(context, composition, output, onProgress)?.also { made ->
+        if (place != null) withContext(Dispatchers.IO) { runCatching { addVideoLocation(made, place) } }
+    }
 }
 
 /** The same [speed] throughout. */

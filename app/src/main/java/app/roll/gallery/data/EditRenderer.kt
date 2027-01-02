@@ -1,5 +1,7 @@
 package app.roll.gallery.data
 
+import android.graphics.ColorSpace
+import java.time.ZoneId
 import java.io.File
 import android.content.ContentValues
 import android.content.Context
@@ -62,7 +64,7 @@ class EditRenderer(private val context: Context) {
 
     /** [cropped] recoloured by [matrix], with the vignette and markup drawn on top; [photo] is the size it was before editing. */
     private fun finish(cropped: Bitmap, edits: Edits, matrix: FloatArray, photo: Pair<Int, Int>): Bitmap {
-        val out = Bitmap.createBitmap(cropped.width, cropped.height, Bitmap.Config.ARGB_8888)
+        val out = emptyLike(cropped)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
             if (!matrix.contentEquals(IDENTITY_MATRIX)) colorFilter = ColorMatrixColorFilter(matrix)
         }
@@ -119,7 +121,7 @@ class EditRenderer(private val context: Context) {
             checkReadable(plain, size)
             val withDetails = runCatching {
                 plain.copyTo(tagged, overwrite = true)
-                copyExif(context.openOriginal(media).use { ExifInterface(it) }, tagged)
+                copyExif(context.openOriginal(media).use { ExifInterface(it) }, tagged, media)
                 checkReadable(tagged, size)
             }
             // A copy without its details is better than none, but the only copy must keep them.
@@ -165,9 +167,18 @@ class EditRenderer(private val context: Context) {
         return media.uri
     }
 
-    /** Copies the dates, camera details and location to the saved [file]; the pixels are now upright, so orientation is reset. */
-    private fun copyExif(source: ExifInterface, file: File) {
-        val kept = KEPT_TAGS.mapNotNull { tag -> source.getAttribute(tag)?.let { tag to it } }
+    /**
+     * Copies the dates, camera details and location to the saved [file]; the pixels are now
+     * upright, so orientation is reset. A photo with no date inside it gets the one it's shown
+     * under ([media]'s), or Android would take the edit's own time and move it to today. One
+     * another app handed over doesn't say when it's from, so that's left out.
+     */
+    private fun copyExif(source: ExifInterface, file: File, media: Media) {
+        val dated = source.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) != null || media.externalUri != null
+        val date = if (dated) emptyList() else exifDateTime(media.takenAt, ZoneId.systemDefault()).let { (time, offset) ->
+            listOf(ExifInterface.TAG_DATETIME_ORIGINAL to time, ExifInterface.TAG_OFFSET_TIME_ORIGINAL to offset)
+        }
+        val kept = KEPT_TAGS.mapNotNull { tag -> source.getAttribute(tag)?.let { tag to it } } + date
         if (kept.isEmpty()) return
         val exif = ExifInterface(file)
         for ((tag, value) in kept) exif.setAttribute(tag, value)
@@ -266,13 +277,29 @@ fun straightenBitmap(bitmap: Bitmap, degrees: Float): Bitmap {
     val w = bitmap.width.toFloat()
     val h = bitmap.height.toFloat()
     val scale = straightenScale(w, h, degrees)
-    val out = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+    val out = emptyLike(bitmap)
     Canvas(out).apply {
         rotate(degrees, w / 2, h / 2)
         scale(scale, scale, w / 2, h / 2)
         drawBitmap(bitmap, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
     }
     return out
+}
+
+/**
+ * An empty bitmap the size of [bitmap] and in its colour space. Left to itself Android makes one
+ * in sRGB, which can't hold the strongest colours of photos taken in a wider space (Display P3, as
+ * many phones use), so drawing into it would dull them for good.
+ */
+fun emptyLike(bitmap: Bitmap): Bitmap = bitmap.wideSpace()
+    ?.let { Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888, true, it) }
+    ?: Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+
+/** This bitmap's colour space if it isn't plain sRGB and an ordinary 8-bit bitmap can be in it, else null. */
+internal fun Bitmap.wideSpace(): ColorSpace? {
+    val space = colorSpace ?: return null
+    if (config != Bitmap.Config.ARGB_8888 || space == ColorSpace.get(ColorSpace.Named.SRGB)) return null
+    return space.takeIf { runCatching { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888, true, it).recycle() }.isSuccess }
 }
 
 /** [bitmap] turned [quarterTurns] times clockwise and, when [flipped], mirrored left to right. */

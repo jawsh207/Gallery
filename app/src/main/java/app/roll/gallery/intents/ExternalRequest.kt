@@ -28,13 +28,16 @@ sealed interface ExternalRequest {
     data class Pick(val kinds: PickKinds, val multiple: Boolean) : ExternalRequest
 }
 
-/** What [intent] asks for, or null when Gallery was simply opened. */
+/**
+ * What [intent] asks for, or null when Gallery was simply opened. A file's type is null when the
+ * intent doesn't say it; the app it came from is asked later (see [externalMedia]).
+ */
 fun parseRequest(context: Context, intent: Intent?): ExternalRequest? {
     intent ?: return null
     return when (intent.action) {
         Intent.ACTION_VIEW, MediaStore.ACTION_REVIEW, MediaStore.ACTION_REVIEW_SECURE ->
-            intent.data?.let { ExternalRequest.View(it, intent.resolveType(context)) }
-        Intent.ACTION_EDIT -> intent.data?.let { ExternalRequest.Edit(it, intent.resolveType(context), canWrite(context, it)) }
+            intent.data?.let { ExternalRequest.View(it, intent.type) }
+        Intent.ACTION_EDIT -> intent.data?.let { ExternalRequest.Edit(it, intent.type, canWrite(context, it)) }
         Intent.ACTION_SEND -> intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let {
             ExternalRequest.Edit(it, intent.type, canWrite(context, it))
         }
@@ -55,10 +58,11 @@ private fun canWrite(context: Context, uri: Uri): Boolean =
 /**
  * Describes a file another app handed over, from what its provider will say: the name and size
  * every provider gives, and when it was taken if it's in the media store. Anything unknown is
- * left empty; the viewer only needs the address and whether it's a video.
+ * left empty; the viewer only needs the address and whether it's a video. The other app may take
+ * a while to answer, so this isn't for the main thread.
  */
 fun externalMedia(context: Context, uri: Uri, mimeType: String?): Media {
-    val type = mimeType ?: context.contentResolver.getType(uri) ?: "image/*"
+    val type = mimeType ?: runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: "image/*"
     var name = uri.lastPathSegment.orEmpty()
     var size = 0L
     runCatching {

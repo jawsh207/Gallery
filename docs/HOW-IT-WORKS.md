@@ -110,7 +110,8 @@ kilobyte per photo, never pictures. When you search, a moment after you stop typ
 go through TinyCLIP's text half (which splits them into word pieces exactly as CLIP does) and
 come out as a fingerprint too; the photos whose fingerprints are closest are added to the
 results, as long as they're close enough and near the best match. Searches made only of kinds,
-years and months ("videos 2024") skip this. Results are still shown by date. It understands
+years and months ("videos 2024") skip this, and so does the name of an album or of someone in People,
+so that searching for Rose finds her and not flowers. Results are still shown by date. It understands
 English best. Settings → Text and people → Search by description shows how far it's got and
 can turn it off, which forgets the fingerprints.
 
@@ -141,7 +142,8 @@ group whose average it's most like, if alike enough, or starts a new one, and so
 counted once in a photo. A group seen in at least three photos (or named or tagged) is a person,
 shown as a round picture at the top of Collections. Tapping one shows their photos; the pencil
 gives them a name, and searching that name finds their photos. Grouping is redone as more
-photos are looked at.
+photos are looked at. Only photos in the library count: someone whose photos are all in the trash or
+the Locked folder isn't shown, and comes back if the photos do.
 
 Mistakes can be corrected, and the corrections are applied every time people are worked out.
 In the viewer's menu, People in this photo lists every face found in the photo with who it is;
@@ -163,7 +165,7 @@ photo (not videos, and never the Locked folder) with its built-in models, on the
 finder marks where there's text, each spot is cut out and read, and the words go into a small
 text file in Gallery's private storage, so search can match signs, receipts, screenshots and
 documents. Each photo is read once, and again if it's edited; photos with no text are noted so
-they aren't read twice, and deleted photos are dropped from the file. Android runs the reading
+they aren't read twice, and deleted photos are dropped from the file (not ones in the trash, which may come back). Android runs the reading
 when the battery isn't low and, unless that setting is turned off, only while charging, and
 pauses it otherwise; it picks up where it stopped, and checks for new photos every 12 hours.
 To go faster, each photo is first given a quick look at a small size (480 pixels), and only
@@ -219,8 +221,9 @@ of a year earlier are in "1 year ago". Screenshots, screen recordings and videos
 photos as a slideshow. The row can be turned off in Settings (On this day).
 
 **Slideshow.** From the viewer's menu, or by opening a memory. The controls hide and a new
-photo slides in every four seconds, from the one on screen onwards; the screen stays on. It
-stops at the last photo, or when you tap.
+photo slides in every four seconds, from the one on screen onwards; a video plays to its end
+first. The screen stays on. It stops at the last photo, when you tap, or when you leave the app
+during a video.
 
 **Zoom levels.** Pinching changes the grid between three levels: large (2 across), normal (4
 across, grouped by day) and months (7 across, grouped by month). The grid keeps the same photos
@@ -274,7 +277,11 @@ completely replaced. If saving fails the original is put back; if the app is sto
 happens the next time it opens (or the original is saved beside it as "name-recovered"). **Save as copy**
 leaves the original and adds "name-edited" next to it (or in Pictures/Edited if that folder
 can't hold photos). Saving works on the full-size photo, up to 8192 pixels on its longer side,
-and carries over the date, camera details and location. Leaving with unsaved edits asks first.
+and carries over the date, camera details and location. A photo with no date inside gets the one it
+was shown under, so it stays in its place. Photos in a wider range of colours than usual (Display P3) keep
+it. Leaving with unsaved edits asks first, and if Android closes Gallery while it's in the
+background they're still there when you come back, as they are in the video editor. A photo that
+can't be opened says so.
 
 **Edit from other apps.** "Edit" on a new screenshot (and in other apps that offer it) can open
 Gallery's editor, and the share sheet has "Edit in Gallery" for photos. When the other app
@@ -288,15 +295,16 @@ quarter clockwise; the shape chips cut it to square, 16:9, 9:16 or 4:3 around th
 turning), with the parts cut off dimmed; the speed chips go from a quarter speed to four times
 (the sound changes speed too, keeping its pitch); and Remove sound takes the sound out. The photo
 button saves the frame on screen as a photo in Pictures/Gallery. Save as copy makes a new MP4
-beside the original, named like "VID_1234-edited.mp4" and dated as the original, with a
+beside the original, named like "VID_1234-edited.mp4", dated as the original and keeping
+where it was filmed (Gallery asks first if it isn't allowed to read that), with a
 progress bar and Cancel; the original isn't changed. Playback stops when you leave the app, but
 saving carries on, with a notification (the same goes for videos made in Create). It's done on the phone with Media3's
 Transformer.
 
 **Videos.** The video on screen plays by itself, with a play/pause button and seek bar that
 come and go with the other controls. The screen stays on while it plays (not in the video
-editor, which plays round and round), and a video the phone can't play says so. It pauses when you leave the app and stops when you swipe
-to another item.
+editor, which plays round and round), and a video the phone can't play says so. It pauses when you leave the app or unplug
+your headphones, and stops when you swipe to another item.
 
 **Motion photos.** Some cameras save a second or two of video inside the photo file. When such
 a photo comes up in the viewer, its video plays once, silently, over the still, then the still
@@ -407,7 +415,7 @@ again as soon as Gallery leaves the screen, and a locked-folder viewer closes wh
 Screenshots and screen recording are blocked while it's showing, and the recent apps list shows
 it blank. Inside, items can be viewed, moved out (back to the folder they came from, or to
 Pictures if Android won't allow that folder; the locked file is deleted only once the new one is
-completely written) or deleted for good; there's no trash here and no
+completely written; a favorite is one again) or deleted for good; there's no trash here and no
 sharing. The folder is left out of Android's backups and of moving to a new phone, and it
 is deleted if Gallery is uninstalled, which the folder itself warns about. Each item is its file
 plus a small note of its name, type, dates, size and original folder.
@@ -492,6 +500,8 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 | Drawing and saving collages, and saving made videos | `data/CreationWriter.kt` |
 | Making videos from photos and clips | `data/VideoMaking.kt` |
 | Saving an edited video, and grabbing a frame from one | `data/VideoEditing.kt` |
+| Keeping where a video was filmed in an edited copy | `data/VideoLocation.kt` |
+| Keeping unsaved photo edits while Gallery is closed in the background | `data/EditDraft.kt` |
 | The Collections tiles and their order | `data/CollectionTiles.kt` |
 | Album name rules and which folders can hold photos | `data/AlbumRules.kt` |
 | Copying and moving files, and setting the wallpaper | `data/MediaWriter.kt` |
@@ -539,6 +549,6 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 
 ## Tests
 
-The rules that don't need a phone (day and month grouping, header wording, album order, search matching, pick requests, album names and folders, memories, motion photo metadata, the text finder's boxes and reader's characters, the text file's lines, face finding, straightening, grouping and naming, tags, merging, Not them and Not a person, finding a tagged face again, the pet check's choice and crop, the faces and corrections files' lines, description fingerprints and matching, sorting into Things, the word-piece splitter (checked against CLIP's own when the models are built), duplicate fingerprints and grouping, collage layouts, gaps and crops, video trim, speed and crop maths, stacks, animation timing, the Collections tiles' order, Screenshots and Recently added, editing maths and saved-file names, highlights, shadows and Enhance, where locked items go back to, which locking answers got lost, where markup lands after other edits, which photos are animated or HDR, photos that can't be looked at, the
+The rules that don't need a phone (day and month grouping, header wording, album order, search matching, pick requests, album names and folders, memories, motion photo metadata, the text finder's boxes and reader's characters, the text file's lines, face finding, straightening, grouping and naming, tags, merging, Not them and Not a person, finding a tagged face again, the pet check's choice and crop, the faces and corrections files' lines, description fingerprints and matching, sorting into Things, the word-piece splitter (checked against CLIP's own when the models are built), duplicate fingerprints and grouping, collage layouts, gaps and crops, video trim, speed and crop maths, stacks, animation timing, the Collections tiles' order, Screenshots and Recently added, editing maths and saved-file names, highlights, shadows and Enhance, where locked items go back to, which locking answers got lost, where markup lands after other edits, which photos are animated or HDR, photos that can't be looked at, which searches are names, unsaved edits, the location in an edited video, the
 drag-to-select range, number and size formatting, camera names, and the widgets' choices of memory and photo) have tests in `app/src/test/`.
 They run before every build.

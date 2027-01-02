@@ -1,5 +1,6 @@
 package app.roll.gallery.data
 
+import android.graphics.ColorSpace
 import android.graphics.Matrix
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -21,9 +22,24 @@ fun applyTones(bitmap: Bitmap, a: Adjustments, isActive: () -> Boolean = { true 
     val w = bitmap.width
     val h = bitmap.height
     val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    // getPixels turns colours into sRGB, cutting off those it can't hold. A strip said to be sRGB
+    // already gives its numbers as they are, and the result is then put back in the real space.
+    val wide = bitmap.wideSpace()
+    val srgb = ColorSpace.get(ColorSpace.Named.SRGB)
     val finished = toneRows(
         w, h, a,
-        read = { y, rows, into -> bitmap.getPixels(into, 0, w, 0, y, w, rows) },
+        read = { y, rows, into ->
+            if (wide == null) {
+                bitmap.getPixels(into, 0, w, 0, y, w, rows)
+            } else {
+                val part = Bitmap.createBitmap(bitmap, 0, y, w, rows)
+                // The whole of a small picture comes back as the picture itself, which others use.
+                val strip = if (part === bitmap) bitmap.copy(Bitmap.Config.ARGB_8888, true) else part
+                strip.setColorSpace(srgb)
+                strip.getPixels(into, 0, w, 0, 0, w, rows)
+                strip.recycle()
+            }
+        },
         write = { y, rows, from, offset -> out.setPixels(from, offset, w, 0, y, w, rows) },
         isActive = isActive,
     )
@@ -31,6 +47,7 @@ fun applyTones(bitmap: Bitmap, a: Adjustments, isActive: () -> Boolean = { true 
         out.recycle()
         return bitmap
     }
+    if (wide != null) out.setColorSpace(wide)
     return out
 }
 

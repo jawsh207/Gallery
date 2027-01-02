@@ -1,5 +1,7 @@
 package app.roll.gallery.ui
 
+import kotlinx.coroutines.NonCancellable
+import java.io.File
 import app.roll.gallery.ui.access.PhotoAccess
 import app.roll.gallery.ui.access.photoAccess
 import kotlinx.coroutines.CompletableJob
@@ -194,11 +196,22 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     // Whether what the background work found has been read from storage yet.
     private val indexesRead = MutableStateFlow(false)
 
+    // Every photo and video in the library, by id; null until it has loaded.
+    private val inLibrary = MutableStateFlow<Set<Long>?>(null)
+
+    // Photos with known faces that aren't in the library now: trashed, locked or deleted since
+    // they were looked at. Kept apart so that a new photo doesn't mean grouping everyone again.
+    private val goneWithFaces = combine(_faces, inLibrary) { faces, there ->
+        there?.let { faces.keys.filterTo(HashSet()) { id -> id !in it } }
+    }.distinctUntilChanged()
+
     // Everyone, and whether that's from the real faces rather than from before they were read.
     private val peopleFound: StateFlow<Pair<List<Person>, Boolean>> =
-        combine(_faces, _edits, indexesRead) { faces, edits, read -> Triple(faces, edits, read) }
+        combine(_faces, _edits, indexesRead, goneWithFaces) { faces, edits, read, gone ->
+            (if (gone.isNullOrEmpty()) faces else faces.filterKeys { it !in gone }) to (edits to (read && gone != null))
+        }
             .debounce(300)
-            .map { (faces, edits, read) -> buildPeople(faces, edits) to read }
+            .map { (faces, rest) -> buildPeople(faces, rest.first) to rest.second }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList<Person>() to false)
 
@@ -234,17 +247,18 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
 
     // Loaded the first time a description search is made, then kept while the app is open.
     private var textDescriber: TextDescriber? = null
-    private var lastDescription: String? = null
+    private var lastDescription: Pair<String, Boolean>? = null
     private var descriptionJob: Job? = null
 
     /**
      * Finds the photos best matching [query] as a description, in the background, into
-     * [descriptionMatches]. Searches that are only dates or kinds ([isDescription]) are left out.
+     * [descriptionMatches]. Searches that are only dates, kinds or names are left out
+     * (not [isDescription]).
      */
     fun searchDescriptions(query: String, isDescription: Boolean) {
         val words = query.trim()
-        if (words == lastDescription) return
-        lastDescription = words
+        if (words to isDescription == lastDescription) return
+        lastDescription = words to isDescription
         descriptionJob?.cancel()
         if (!isDescription || words.length < 3) {
             _descriptionMatches.value = words to emptySet()
@@ -418,18 +432,12 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     fun removeFromPerson(person: Person, photoIds: Set<Long>): String =
         editPeople { edits, faces -> app.roll.gallery.recognition.removeFromPerson(edits, faces, person, photoIds) }
 
-    /** Moves [person]'s faces in [photoIds] to [target], or to someone new called [newName] when [target] is null. */
-    fun moveToPerson(person: Person, photoIds: Set<Long>, target: Person?, newName: String) {
-        editPeople { edits, faces ->
-            val marks = person.faceKeys.filter { it.substringBefore('#').toLongOrNull() in photoIds }.mapNotNull { markOf(faces, it) }
-            if (target != null) {
-                val (withId, id) = app.roll.gallery.recognition.ensureId(edits, faces, target)
-                app.roll.gallery.recognition.tagFaces(withId, marks, id) to Unit
-            } else {
-                app.roll.gallery.recognition.tagAsNewPerson(edits, marks, newName).first to Unit
-            }
-        }
-    }
+    /**
+     * Moves [person]'s faces in [photoIds] to [target], or to someone new called [newName] when
+     * [target] is null. Returns [person]'s key from now on, or null if nothing of them is left.
+     */
+    fun moveToPerson(person: Person, photoIds: Set<Long>, target: Person?, newName: String): String? =
+        editPeople { edits, faces -> app.roll.gallery.recognition.moveToPerson(edits, faces, person, photoIds, target, newName) }
 
     /** Joins [from] into [into], as one person. Returns [into]'s key from now on. */
     fun mergePeople(from: Person, into: Person): String =
@@ -569,7 +577,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         .onEach { library ->
             library.albums
             library.memories(LocalDate.now(), ZoneId.systemDefault())
-            refreshWidgets(library)
+            noteLibrary(library)
         }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -595,12 +603,13 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     private var lastHidden: Set<Long> = emptySet()
 
     /**
-     * Redraws the widgets when something has gone (trashed, deleted, locked, or its folder
+     * Notes what's in the library now, and redraws the widgets when something has gone (trashed, deleted, locked, or its folder
      * turned off; a photo frame can show an album that's already kept out of Photos). They
      * otherwise change every three hours, and would go on showing it until then.
      */
-    private fun refreshWidgets(library: Library) {
+    private fun noteLibrary(library: Library) {
         val items = library.items.mapTo(HashSet(library.items.size * 2)) { it.id }
+        inLibrary.value = items
         val hidden = library.albumPrefs.hidden
         val gone = lastItems.any { it !in items } || hidden.any { it !in lastHidden }
         lastItems = items
@@ -934,6 +943,26 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Saves the finished video [file] with [save] and removes it from the cache. Copying a big one
+     * takes a while and can't be stopped part way, so if Cancel was pressed meanwhile, what it
+     * saved is taken away again. Returns whether it's saved.
+     */
+    private suspend fun keep(file: File, save: (File) -> Uri?): Boolean {
+        var saved: Uri? = null
+        try {
+            withContext(Dispatchers.IO) { saved = save(file) }
+        } catch (e: CancellationException) {
+            withContext(NonCancellable + Dispatchers.IO) {
+                saved?.let { runCatching { getApplication<Application>().contentResolver.delete(it, null, null) } }
+            }
+            throw e
+        } finally {
+            file.delete()
+        }
+        return saved != null
+    }
+
     private fun showMaking(progress: Float) {
         _making.value = progress
         MakingService.update(getApplication(), progress)
@@ -974,7 +1003,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         startMaking {
             val app = getApplication<Application>()
             val file = makeVideo(app, shots, shape, fill, music, ::showMaking)
-            val saved = file?.let { withContext(Dispatchers.IO) { creations.saveVideo(it, prefix).also { _ -> it.delete() } } } != null
+            val saved = file != null && keep(file) { creations.saveVideo(it, prefix) }
             _making.value = null
             tell(if (saved) R.string.made_video else R.string.made_failed)
             onDone(saved)
@@ -988,7 +1017,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     fun saveVideoEdits(media: Media, edits: VideoEdits, onDone: (Boolean) -> Unit) {
         startMaking {
             val file = exportVideo(getApplication(), media, edits, ::showMaking)
-            val saved = file?.let { withContext(Dispatchers.IO) { creations.saveEditedVideo(it, media).also { _ -> it.delete() } } } != null
+            val saved = file != null && keep(file) { creations.saveEditedVideo(it, media) }
             _making.value = null
             tell(if (saved) R.string.edit_saved_copy else R.string.made_failed)
             onDone(saved)

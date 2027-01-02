@@ -1,5 +1,10 @@
 package app.roll.gallery.ui.viewer
 
+import app.roll.gallery.data.isName
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.material3.LoadingIndicator
@@ -156,8 +161,10 @@ fun ViewerScreen(
     val thingsReady by viewModel.thingsReady.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.wantRecognition() }
     if (set is MediaSet.Search) {
-        LaunchedEffect(set.query, peopleReady) {
-            if (peopleReady) viewModel.searchDescriptions(set.query, isDescriptionQuery(set.query, words, locale))
+        LaunchedEffect(set.query, peopleReady, people) {
+            // Left out for a name, as in the search itself.
+            val named = isName(set.query, library.albums.map { it.name }, people.mapNotNull { it.name }, locale)
+            if (peopleReady) viewModel.searchDescriptions(set.query, !named && isDescriptionQuery(set.query, words, locale))
         }
     }
     // Once the photo that was opened is among them there's nothing to wait for: the rest join it.
@@ -190,12 +197,16 @@ fun ViewerScreen(
     var controls by rememberSaveable { mutableStateOf(!slideshowAtStart) }
     var showInfo by rememberSaveable { mutableStateOf(false) }
     SystemBarsVisible(controls)
-    // Slideshow: a new photo every few seconds, controls hidden and the screen kept on; it ends
-    // at the last photo or with a tap.
+    // The video on screen, once it has played to its end or turned out not to play.
+    var finishedVideo by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(pager.settledPage) { finishedVideo = null }
+    // Slideshow: a new photo every few seconds, and videos played to their end, controls hidden
+    // and the screen kept on; it ends at the last photo or with a tap.
     LaunchedEffect(slideshow, pager.settledPage) {
         if (!slideshow) return@LaunchedEffect
         controls = false
-        delay(SLIDE_MILLIS)
+        val shown = items.getOrNull(pager.settledPage)
+        if (shown?.isVideo == true) snapshotFlow { finishedVideo }.first { it == shown.id } else delay(SLIDE_MILLIS)
         if (pager.settledPage < items.lastIndex) {
             pager.animateScrollToPage(pager.settledPage + 1, animationSpec = tween(700))
         } else {
@@ -204,6 +215,13 @@ fun ViewerScreen(
         }
     }
     KeepScreenOn(slideshow)
+    // A video stops when Gallery leaves the screen, and a slideshow waiting for it would be stuck.
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        if (slideshow && current.isVideo) {
+            slideshow = false
+            controls = true
+        }
+    }
     val onTap: () -> Unit = {
         if (slideshow) {
             slideshow = false
@@ -301,6 +319,8 @@ fun ViewerScreen(
                         active = page == pager.settledPage,
                         controlsVisible = controls,
                         gestures = Modifier.viewerGestures(null, onTap, onDrag, onDragEnd),
+                        mustPlay = slideshow,
+                        onFinished = { finishedVideo = media.id },
                     )
                 } else {
                     val zoom = remember(media.id) {

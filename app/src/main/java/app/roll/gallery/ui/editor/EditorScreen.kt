@@ -1,5 +1,8 @@
 package app.roll.gallery.ui.editor
 
+import androidx.compose.runtime.saveable.Saver
+import app.roll.gallery.data.encodeEdits
+import app.roll.gallery.data.decodeEdits
 import app.roll.gallery.data.Replacing
 import app.roll.gallery.data.nextTurn
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -175,8 +178,13 @@ fun EditorScreen(
     canWriteHandedOver: Boolean = false,
     onSaved: (Uri) -> Unit = { onClose() },
 ) {
-    val preview by produceState<Bitmap?>(null, media.id) { value = viewModel.editPreview(media) }
-    var edits by remember(media.id) { mutableStateOf(Edits()) }
+    var cantOpen by remember(media.id) { mutableStateOf(false) }
+    val preview by produceState<Bitmap?>(null, media.id) {
+        value = viewModel.editPreview(media)
+        cantOpen = value == null
+    }
+    // Kept if Android closes Gallery while it's away, or starts this screen over.
+    var edits by rememberSaveable(media.id, stateSaver = EditsSaver) { mutableStateOf(Edits()) }
     var tab by rememberSaveable { mutableStateOf(if (moods) EditTab.Filters else EditTab.Crop) }
     var adjustment by rememberSaveable { mutableStateOf(Adjustment.Brightness) }
     var comparing by remember { mutableStateOf(false) }
@@ -309,6 +317,7 @@ fun EditorScreen(
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val image = turned
                 when {
+                    cantOpen -> Text(stringResource(R.string.edit_cant_open), color = Color.White)
                     image == null -> LoadingIndicator()
                     tab == EditTab.Crop -> CropView(
                         image = image,
@@ -463,6 +472,9 @@ fun EditorScreen(
         }
     }
 }
+
+/** Keeps edits with the screen's saved state (see [encodeEdits]). */
+private val EditsSaver = Saver<Edits, ByteArray>(save = { encodeEdits(it) }, restore = { decodeEdits(it) })
 
 /** A preview [bitmap] and how it's to be turned and mirrored. */
 private data class Turned(val bitmap: Bitmap, val quarterTurns: Int, val flipped: Boolean) {

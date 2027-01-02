@@ -60,7 +60,8 @@ store, so other apps see the same favorites and trash.
 - **Albums:** pin albums to the top, sort them by most recent or name, choose a cover, and
   choose which folders show in Photos (Settings → Folders in Photos).
 - **Edit date & time:** fix when a photo was taken, from the viewer's menu.
-- **Slideshow:** from the viewer's menu; a new photo every four seconds, tap to stop.
+- **Slideshow:** from the viewer's menu; a new photo every four seconds, videos played to the
+  end, tap to stop.
 - **Duplicates:** finds copies of the same photo and near-identical shots taken moments apart,
   suggests which to keep, and trashes the rest in one go.
 - **Locked folder:** move photos and videos into a private folder behind your screen lock
