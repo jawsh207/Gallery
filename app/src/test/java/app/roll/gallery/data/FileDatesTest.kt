@@ -103,4 +103,15 @@ class FileDatesTest {
         assertFalse(mayHoldDate(undated.copy(mimeType = "image/png")))
         assertFalse(mayHoldDate(undated.copy(isVideo = true, mimeType = "video/mp4")))
     }
+
+    @Test
+    fun aFileWithNothingInsideIsDatedByItsNameThenItsChange() {
+        fun dated(name: String, changed: Long) = dateOfFile(name, changed, ZoneOffset.UTC)
+        val sent = at(2024, 5, 12, 15, 42)
+        assertEquals(at(2024, 5, 12, 14, 30) to true, dated("IMG_20240512_143000.jpg", sent))
+        // Changed on the day in its name, so that's the time too; otherwise only the day is known.
+        assertEquals(sent to false, dated("IMG-20240512-WA0001.jpg", sent))
+        assertEquals(at(2024, 5, 12, 0) to false, dated("IMG-20240512-WA0001.jpg", at(2026, 1, 1, 9)))
+        assertEquals(sent to false, dated("holiday.jpg", sent))
+    }
 }

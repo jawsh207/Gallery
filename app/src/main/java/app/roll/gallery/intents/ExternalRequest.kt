@@ -1,7 +1,7 @@
 package app.roll.gallery.intents
 
+import app.roll.gallery.data.dateOfFile
 import app.roll.gallery.data.MediaStoreSource
-import app.roll.gallery.data.dateFromName
 import java.time.ZoneId
 import android.content.ContentResolver
 import java.io.File
@@ -100,7 +100,7 @@ fun externalMedia(context: Context, uri: Uri, mimeType: String?): Media {
             val columns = arrayOf(MediaStore.MediaColumns.DATE_TAKEN, MediaStore.MediaColumns.DATE_MODIFIED)
             context.contentResolver.query(uri, columns, null, null, null)?.use { c ->
                 // As in Gallery itself (see [MediaStoreSource.load]), so an edit stays in its place.
-                if (c.moveToFirst()) takenAt = c.getLong(0).takeIf { it > 0 } ?: dateFromName(name, ZoneId.systemDefault()) ?: (c.getLong(1) * 1000)
+                if (c.moveToFirst()) takenAt = c.getLong(0).takeIf { it > 0 } ?: dateOfFile(name, c.getLong(1) * 1000, ZoneId.systemDefault()).first
             }
         }
     }

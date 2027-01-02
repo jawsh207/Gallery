@@ -1,5 +1,6 @@
 package app.roll.gallery.ui
 
+import kotlinx.coroutines.currentCoroutineContext
 import app.roll.gallery.data.foldCase
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.update
@@ -570,6 +571,14 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     val messages: SharedFlow<Message> = _messages
     private val accessChanged = MutableStateFlow(0)
 
+    // The newest library whose photos' dates are still to be looked at (see [readDates]). One that
+    // comes while an earlier one is being read waits its turn, so nothing added meanwhile is missed.
+    private val datesAsked = Channel<Library>(Channel.CONFLATED)
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) { for (library in datesAsked) readDates(library) }
+    }
+
     private val lockedFolder = LockedFolder(app)
     private val lockedItems = MutableStateFlow<List<Media>>(emptyList())
 
@@ -578,7 +587,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { contentChanges(app, MediaStore.AUTHORITY_URI) }
         // A camera burst or a big delete sends many change notices; reload once they settle.
         .debounce(300)
-        .map { loadLibrary().also(::readDates) }
+        .map { loadLibrary().also(datesAsked::trySend) }
         .flowOn(Dispatchers.IO)
         .combine(lockedItems) { library, locked -> library.copy(locked = locked) }
         .combine(settings.albumPrefs) { library, prefs -> library.copy(albumPrefs = prefs) }
@@ -606,24 +615,20 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private var datesJob: Job? = null
-
     /** Reads the dates Android couldn't give for photos in [library], and loads it again if there were any. */
-    private fun readDates(library: Library) {
-        if (datesJob?.isActive == true) return
+    private suspend fun readDates(library: Library) {
         val app = getApplication<Application>()
-        datesJob = viewModelScope.launch(Dispatchers.IO) {
-            val all = library.items + library.trash
-            val waiting = PhotoDates.unread(app, all)
-            if (waiting.isEmpty()) return@launch
-            var any = false
-            for (some in waiting.chunked(500)) {
-                ensureActive()
-                if (PhotoDates.read(app, some)) any = true
-                PhotoDates.save(app, all.mapTo(HashSet()) { it.id })
-            }
-            if (any) accessChanged.value++
+        val all = library.items + library.trash
+        val waiting = PhotoDates.unread(app, all)
+        if (waiting.isEmpty()) return
+        val ids = all.mapTo(HashSet()) { it.id }
+        var any = false
+        for (some in waiting.chunked(500)) {
+            currentCoroutineContext().ensureActive()
+            if (PhotoDates.read(app, some)) any = true
+            PhotoDates.save(app, ids)
         }
+        if (any) accessChanged.update { it + 1 }
     }
 
     // Everything there last was, by id, and the folders kept out of Photos, to notice when
@@ -1035,13 +1040,13 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         // Not by way of this, which may be gone by the time it's done.
         val creations = creations
-        val made = Making.start(getApplication(), R.string.made_collage, keepGoing = false) {
-            withContext(Dispatchers.Default) {
-                runCatching {
-                    val bitmap = creations.drawCollage(photos, cells, shape, gap, corners, background)
-                    creations.saveImage(bitmap, "Collage").also { bitmap.recycle() }
-                }.getOrNull()
-            } != null
+        val app = getApplication<Application>()
+        val made = Making.start(app, R.string.made_collage, keepGoing = false) {
+            // Cancel pressed while it's drawn ends it here, before anything is saved.
+            val bitmap = withContext(Dispatchers.Default) {
+                runCatching { creations.drawCollage(photos, cells, shape, gap, corners, background) }.getOrNull()
+            }
+            bitmap != null && Making.keep(app) { creations.saveImage(bitmap, "Collage").also { bitmap.recycle() } }
         }
         whenMade(made, onDone)
     }

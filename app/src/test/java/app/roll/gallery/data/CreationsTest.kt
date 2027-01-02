@@ -58,4 +58,13 @@ class CreationsTest {
         val millis = java.time.LocalDateTime.of(2026, 11, 17, 19, 45, 12).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
         assertEquals("Collage_20261117_194512.jpg", creationName("Collage", "jpg", millis, java.time.ZoneOffset.UTC))
     }
+
+    @Test
+    fun swappedPhotosKeepTheirPlaces() {
+        val photos = listOf(testMedia(1), testMedia(2), testMedia(3))
+        assertEquals(listOf(3L, 2L, 1L), inOrder(photos, longArrayOf(3, 2, 1)).map { it.id })
+        // One gone, and one not placed yet.
+        assertEquals(listOf(3L, 1L), inOrder(photos.filter { it.id != 2L }, longArrayOf(3, 2, 1)).map { it.id })
+        assertEquals(listOf(2L, 1L, 3L), inOrder(photos, longArrayOf(2, 1)).map { it.id })
+    }
 }
