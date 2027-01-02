@@ -70,7 +70,7 @@ fun centreCropNdc(width: Int, height: Int, ratio: Float?): FloatArray {
  * Saves [edits] of the video [media] as a new MP4 in the app's cache, with Media3's Transformer:
  * trimmed, turned, cropped (after turning, so the shape is of the turned video), sped up or
  * slowed down (the sound with it, keeping its pitch), and with or without sound. Where it was
- * filmed is carried over, if Gallery may read it (see [addVideoLocation]). [onProgress]
+ * filmed is carried over, if Gallery may read it (see [addVideoLocation]), and so is when. [onProgress]
  * gets 0 to 1. Returns the file, or null if it failed.
  */
 @OptIn(UnstableApi::class)
@@ -108,7 +108,10 @@ suspend fun exportVideo(context: Context, media: Media, edits: VideoEdits, onPro
     val output = File(context.cacheDir, "making/${System.nanoTime()}.mp4").apply { parentFile?.mkdirs() }
     val place = withContext(Dispatchers.IO) { videoLocation(context, media) }
     return runTransformer(context, composition, output, onProgress)?.also { made ->
-        if (place != null) withContext(Dispatchers.IO) { runCatching { addVideoLocation(made, place) } }
+        withContext(Dispatchers.IO) {
+            runCatching { setVideoDate(made, media.takenAt) }
+            if (place != null) runCatching { addVideoLocation(made, place) }
+        }
     }
 }
 

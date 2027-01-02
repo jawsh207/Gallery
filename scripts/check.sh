@@ -244,20 +244,21 @@ PY
 say "video before: $(ffprobe -v error -show_entries format_tags -of csv=p=0 $S | tr '\n' ' ')"
 
 edit() { adb shell am start -W -f 0x10008000 -n $PKG/.MainActivity -a app.roll.gallery.action.OPEN_SCREEN --es app.roll.gallery.extra.SCREEN "'editor|$1|false'" > /dev/null; sleep 6; }
-# 2. Wide colours, straightened and sharpened.
-adb push $OUT/wide.jpg $C/wide.jpg > /dev/null; fixup; edit $(mid wide.jpg); say "wide before: $(shade $OUT/wide.jpg)"
-adb shell input tap 620 1800; sleep 1; shot wide-crop; tap Adjust; sleep 1; for i in 1 2 3; do adb shell input swipe 900 1870 250 1870 300; done; tap Sharpen; sleep 1; adb shell input tap 700 2000; sleep 2; shot wide-sharp
-tap Save; sleep 2; tap "Save as copy"; sleep 7; adb pull $C/wide-edited.jpg $OUT/w.jpg > /dev/null; say "wide after: $(shade $OUT/w.jpg)"
 # 6. Videos: slideshow, headphones, location.
-adb push $OUT/VID_${D}_235950.mp4 $C/ > /dev/null; fixup; launch; tap_photo Today 1; tap "More options"; sleep 1; tap Slideshow; sleep 3; tap "Got it"; sleep 1; shot slide-start
-launch; tap_photo Today 1; tap "More options"; sleep 1; tap Slideshow; sleep 1; for k in 1 2 3; do shot slide-$k; done
+adb push $OUT/VID_${D}_235950.mp4 $C/ > /dev/null; fixup; ffmpeg -loglevel error -y -f lavfi -i testsrc=size=720x1280:rate=30:duration=45 -pix_fmt yuv420p -c:v libx264 $OUT/VID_${D}_235955.mp4; adb push $OUT/VID_${D}_235955.mp4 $C/ > /dev/null; fixup
+launch; tap_photo Today 1; adb shell input tap 1010 220; sleep 1; shot slide-menu; adb shell input tap 800 350; sleep 3; adb shell input tap 930 640; sleep 8; shot slide-video; sleep 45; shot slide-next
+adb shell rm $C/VID_${D}_235955.mp4; fixup
 adb shell am force-stop $PKG; launch; sleep 3; tap_photo Today 1; sleep 1; tap Edit; sleep 4; tap "Rotate"; sleep 2; shot video-edit; tap "Save as copy"; sleep 25; shot video-saved
 V=VID_${D}_235950-edited.mp4; adb pull $C/$V $OUT/e.mp4 > /dev/null; say "video copy: $(ffprobe -v error -show_entries format=duration:format_tags -of csv=p=0 $OUT/e.mp4 | tr '\n' ' ') decodes [$(ffmpeg -v error -i $OUT/e.mp4 -f null - 2>&1 | head -2)] $(q video datetaken $V)"
 adb shell rm $C/VID_${D}*; fixup
-# 7. A collage whose photo goes away.
-adb shell am force-stop $PKG; M=$(adb shell "content query --uri content://media/external/images/media --projection _id:_display_name" | tr -d '\r' | grep -v nodate | head -3 | grep -o '_id=[0-9]*' | cut -d= -f2 | paste -sd,)
-adb shell am start -W -f 0x10008000 -n $PKG/.MainActivity -a app.roll.gallery.action.OPEN_SCREEN --es app.roll.gallery.extra.SCREEN "'make|Collage|$M'" > /dev/null; sleep 6
-adb shell input tap 688 1498; sleep 1; shot collage3; adb shell content delete --uri content://media/external/images/media/${M%%,*}; PTH=$(adb shell "content query --uri content://media/external/images/media/${M%%,*} --projection _data" | tr -d "\r" | sed "s/.*_data=//;s#/storage/emulated/0#$CAM#"); say "removing [$PTH]"; adb shell rm "$PTH"; fixup; sleep 4; shot collage2; say "collage: running [$(adb shell pidof $PKG)]"
+# Dates that Gallery sets on things with none inside.
+say "original video: $(q video datetaken VID_${D}_235950.mp4)"
+adb push $OUT/nodate.jpg $C/nodate.jpg > /dev/null; adb shell touch -d '2024-03-04 12:00:00' $C/nodate.jpg; fixup; N1=$(mid nodate.jpg)
+see() { adb shell am start -W -f 0x10008000 -n $PKG/.MainActivity -a app.roll.gallery.action.OPEN_SCREEN --es app.roll.gallery.extra.SCREEN "'viewer|$1|all|false'" > /dev/null; sleep 6; }
+launch; see $N1; shot nodate-view; tap "More options"; sleep 1; tap "Add to album"; sleep 3; tap Copy; sleep 1; tap last Garden; sleep 6; say "copied: $(q images datetaken:date_modified:relative_path nodate.jpg | tr '\n' ' ')"
+see $N1; tap "More options"; sleep 1; tap matching "Move to Locked folder"; sleep 5; tap matching '^(allow|delete|ok)$'; sleep 2; tap Undo; sleep 7; say "locked and back: $(q images datetaken:date_modified:relative_path nodate.jpg | tr '\n' ' ')"
+adb push $S $C/clip.mp4 > /dev/null; adb shell touch -d '2024-03-04 12:00:00' $C/clip.mp4; fixup; say "clip before: $(q video _id:datetaken clip.mp4)"
+see $(q video _id clip.mp4 | grep -o '_id=[0-9]*' | cut -d= -f2); tap "More options"; sleep 1; tap "Edit date & time"; sleep 3; tap matching "March 15, 2024|15 March|January 15, 2027"; sleep 1; tap Next; sleep 2; tap Save; sleep 3; tap matching '^(allow|ok)$'; sleep 6; shot clip-dated; say "clip dated: $(q video datetaken clip.mp4)"; scan; say "clip after a scan: $(q video datetaken clip.mp4)"
 # 8. People: made-up faces, then their photos in the trash.
 adb shell am force-stop $PKG; adb shell "content query --uri content://media/external/images/media --projection _id:date_modified" | tr -d '\r' > $OUT/ids.txt
 python3 - "$OUT" <<'PY'
