@@ -245,34 +245,59 @@ from PIL import Image
 o=sys.argv[1]; i=Image.new('RGB',(1600,1000),(220,30,30)); i.paste((30,30,220),(800,0,1600,1000)); e=i.getexif(); e[274]=6; i.save(o+'/turned.jpg',quality=95,exif=e)
 PY
 
-put wa0.jpg red.jpg '2024-03-05'; put wa1.jpg green.jpg '2024-03-06'; put wa2.jpg blue.jpg '2024-03-07'
-TODAY=$(adb shell date +%Y%m%d | tr -d '\r'); put wa0.jpg IMG-20240512-WA0001.jpg '2024-05-12 15:42:00'
-fixup; adb logcat -c
-colours() { python3 - "$1" <<'PY'
-import sys; from PIL import Image
-i=Image.open(sys.argv[1]).convert('RGB'); w,h=i.size; out=[]
-for y in range(300,1500,20):
-    row=''
-    for x in range(40,w-40,20):
-        r,g,b=i.getpixel((x,y)); c='R' if r>150 and g<100 and b<100 else 'G' if g>150 and r<100 and b<100 else 'B' if b>150 and r<100 and g<100 else '.'
-        row+=c
-    k=''.join(a for n,a in enumerate(row) if a!='.' and (n==0 or row[n-1]!=a))
-    if k and (not out or out[-1]!=k): out.append(k)
-print(out)
+
+python3 - "$OUT" <<'PY'
+import sys
+from PIL import Image, ImageDraw, ImageFont
+o=sys.argv[1]
+i=Image.new('RGB',(1080,15000),'white'); d=ImageDraw.Draw(i)
+try: f=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',34)
+except Exception: f=ImageFont.load_default(34)
+for k in range(300): d.text((40,20+k*50),f'Line {k}: meet at 14 Harbour Road, gate {k*7}, at 6:45',font=f,fill='black')
+i.save(o+'/long.png')
+g=Image.new('RGB',(900,1200)); px=g.load()
+for y in range(1200):
+    for x in range(900): v=20+int(40*y/1200); px[x,y]=(v,v,v)
+g.save(o+'/dark.jpg',quality=95)
+e=Image.new('RGB',(900,1200),(160,90,40)); x=e.getexif(); x.get_ifd(0x8769)[36867]='2019:07:08 12:00:00'; e.save(o+'/old.jpg',quality=95,exif=x)
 PY
-}
-# T5 swapped collage
-launch; tap Create; sleep 3; tap Collage; sleep 4; shot t5-pick
-adb shell uiautomator dump /sdcard/u.xml > /dev/null; adb shell cat /sdcard/u.xml | grep -o 'content-desc="[^"]*"' | sort | uniq -c | head -20
-for d in matching; do :; done
-scroll_to "Tue, Mar 5, 2024"; adb shell input swipe 540 1700 540 900 300; sleep 2
-tap_photo "Tue, Mar 5, 2024" 1; adb shell input swipe 540 1700 540 900 300; sleep 2; tap_photo "Wed, Mar 6, 2024" 1; tap_photo "Thu, Mar 7, 2024" 1; shot t5-chosen; tap Done; sleep 5; shot t5-collage; say "T5 before $(colours $OUT/$(printf %02d $N)-t5-collage.png)"
-tap matching '^photo 1 of 3'; sleep 1; tap matching '^photo 3 of 3'; sleep 2; shot t5-swapped; say "T5 swapped $(colours $OUT/$(printf %02d $N)-t5-swapped.png)"
-RID=$(mid red.jpg); adb shell "touch -d '2024-03-05 09:00:00' $C/red.jpg"; scan; sleep 4; say "T5 red changed: $(q images date_modified red.jpg)"; shot t5-changed; say "T5 after change $(colours $OUT/$(printf %02d $N)-t5-changed.png)"
-adb shell input keyevent HOME; sleep 4; adb shell am kill $PKG; sleep 2; say "T5 killed, pid: '$(adb shell pidof $PKG)'"
-adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 9; shot t5-reopened; say "T5 after reopening $(colours $OUT/$(printf %02d $N)-t5-reopened.png)"
-tap matching '^photo 1 of 3'; sleep 1; adb shell "rm $C/green.jpg"; scan; sleep 4; shot t5-two; tap matching '^photo 2 of 2'; sleep 2; shot t5-two-tap
-tap Save; sleep 9; shot t5-saved; say "T5 saved: $(adb shell ls $CAM/Pictures/Gallery | tr '\r\n' '  ')"
+put long.png LONGSHOT.png '2024-05-12 10:00:00'; put dark.jpg dark.jpg '2024-05-13 10:00:00'
+ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=30:duration=8 -c:v libvpx -b:v 1M -f webm - 2>/dev/null > $OUT/nolen.webm; ls -l $OUT/nolen.webm
+put nolen.webm nolen.webm '2024-05-14 10:00:00'; fixup; adb shell mkdir -p $CAM/Download; adb push $OUT/old.jpg $CAM/Download/old.jpg > /dev/null; adb push $OUT/sound.mp4 $CAM/Download/clip.mp4 > /dev/null; adb shell "chown media_rw:media_rw $CAM/Download/*; chmod 660 $CAM/Download/*"; sleep 3
+adb logcat -c
+LID=$(mid LONGSHOT.png); DID=$(mid dark.jpg); VID=$(vid nolen.webm); say "ids $LID $DID $VID"
+say "T6 length Android has: $(q video duration nolen.webm)"
+# the viewer, zoomed
+scr "viewer|$LID|all|false"; sleep 3; adb shell input tap 540 1000; sleep 2; shot t2-view
+adb shell "input tap 540 1000; input tap 540 1000"; sleep 3; shot t2-zoomed
+# crop on the long one
+scr "editor|$LID|false"; sleep 5; shot t1-open
+adb shell uiautomator dump /sdcard/u.xml > /dev/null
+W=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); say "screen $W"
+python3 - "$OUT/$(printf %02d $N)-t1-open.png" <<'PY' > $OUT/box.txt
+import sys
+from PIL import Image
+i=Image.open(sys.argv[1]).convert('L'); w,h=i.size
+xs=[x for x in range(0,w) if sum(i.getpixel((x,y))>200 for y in range(500,1400,20))>20]
+ys=[y for y in range(250,int(h*.75)) if i.getpixel(((xs[0]+xs[-1])//2+3,y))>200] if xs else [0,0]
+print(xs[0] if xs else 0, xs[-1] if xs else 0, ys[0], ys[-1])
+PY
+read X1 X2 Y1 Y2 < $OUT/box.txt; say "T1 photo on screen: $X1..$X2, $Y1..$Y2"
+adb shell input swipe $X2 $Y2 $((X2-3)) $((Y2-250)) 600; sleep 2; shot t1-corner; P=$(adb shell pidof $PKG)
+adb shell input swipe $(( (X1+X2)/2 )) $(( (Y1+Y2)/2 )) $(( (X1+X2)/2 )) $(( (Y1+Y2)/2+120 )) 600; sleep 3; shot t1-moved
+say "T1 running before: $P after: $(adb shell pidof $PKG) crashes $(adb logcat -d -b crash | grep -c "Process: $PKG")"; adb logcat -d -b crash | grep -m3 "Exception\|dragCrop" | while read l; do say "T1 $l"; done
+# what's saved of the long one
+adb shell am force-stop $PKG; scr "editor|$LID|false"; sleep 5; tap Filters; sleep 2; tap Mono; sleep 2; tap matching '^save'; sleep 2; tap "Save as copy"; sleep 12; E=$(cam 'LONGSHOT-edited'); adb pull $C/$E $OUT/le.png > /dev/null; say "T3 original 1080x15000, saved copy: $(python3 -c "from PIL import Image; print(Image.open('$OUT/le.png').size)")"
+# hold to compare after Enhance
+scr "editor|$DID|false"; sleep 4; tap Adjust; sleep 2; shot t4-before; tap Enhance; sleep 3; shot t4-enhanced
+adb shell input swipe 540 900 540 900 2500 & sleep 1.2; adb exec-out screencap -p > $OUT/hold.png; wait
+say "T4 middle grey: $(for f in $OUT/*t4-before.png $OUT/*t4-enhanced.png $OUT/hold.png; do python3 -c "from PIL import Image; print(Image.open('$f').convert('L').getpixel((540,900)))"; done | tr '\n' ' ')"
+# a file from another app
+U=content://com.android.externalstorage.documents/document/primary%3ADownload%2F
+adb shell am force-stop $PKG; adb shell am start -W -a android.intent.action.VIEW -d "${U}old.jpg" -t image/jpeg --grant-read-uri-permission -n $PKG/.MainActivity 2>&1 | tail -2; sleep 7; shot t5-photo
+adb shell am force-stop $PKG; adb shell am start -W -a android.intent.action.VIEW -d "${U}clip.mp4" -t video/mp4 --grant-read-uri-permission -n $PKG/.MainActivity > /dev/null; sleep 7; shot t5-video; tap matching '^(info|details)$'; sleep 3; shot t5-info
+# a video with no known length
+adb shell am force-stop $PKG; scr "editor|$VID|false"; sleep 4; shot t6-a; sleep 3; shot t6-b
 say "crashes: $(adb logcat -d -b crash | grep -c "Process: $PKG")"; adb logcat -d -b crash | head -40
 python3 - "$OUT" <<'PY'
 import sys,glob,base64,io
