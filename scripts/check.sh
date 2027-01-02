@@ -275,10 +275,27 @@ move() { # slow drag by separate touch events: x1 y1 x2 y2
 px() { python3 -c "from PIL import Image; print(Image.open('$1').convert('L').getpixel((540,900)))"; }
 last() { ls $OUT/[0-9]*-$1.png | tail -1; }
 
-adb shell am force-stop $PKG; scr "editor|$VID|false"; sleep 5; shot a-open
-adb shell input tap 760 1878; sleep 4; shot a-end; adb shell input tap 200 1878; sleep 3; shot a-start
-tap "Save as copy"; sleep 15; shot a-saved
-VE=$(adb shell "find $CAM -name 'nolen-edited*'" | tr -d '\r' | head -1); adb pull "$VE" $OUT/ve.mp4 > /dev/null 2>&1; say "T4 saved $VE length $(ffprobe -v error -show_entries format=duration -of csv=p=0 $OUT/ve.mp4)"
+
+adb shell settings put global policy_control immersive.navigation=* ; adb shell settings put system accelerometer_rotation 0
+count() { adb logcat -d -b crash | grep -c "Process: $PKG"; }
+why() { adb logcat -d -b crash | grep -A14 "FATAL EXCEPTION" | grep -v "Unknown Source" | cut -c1-260 | head -40 | while read -r l; do say "  $l"; done; adb logcat -b crash -c; }
+adb shell am set-debug-app --persistent $PKG > /dev/null 2>&1
+# random input, starting on each screen in turn
+n=0
+for where in home "viewer|$LID|all|false" "editor|$DID|false" "editor|$LID|false" "editor|$VID|false" "make|Collage|$LID,$DID" "make|Animation|$LID,$DID" "make|VideoMaker|$LID,$VID" search settings duplicates trash folders "choose|Collage" "grid|recent" "viewer|$VID|videos|true"; do
+  for seed in 1 2; do
+    n=$((n+1)); adb shell am force-stop $PKG; scr "$where"
+    adb shell "timeout 75 monkey -p $PKG -s $((n*31+seed)) --throttle 45 --pct-touch 50 --pct-motion 28 --pct-pinchzoom 10 --pct-nav 0 --pct-majornav 2 --pct-syskeys 0 --pct-appswitch 1 --pct-rotation 4 --pct-flip 0 --pct-anyevent 0 --pct-trackball 0 --ignore-security-exceptions --ignore-timeouts -v 1100" > $OUT/m.txt 2>&1
+    c=$(count); a=$(grep -c "NOT RESPONDING" $OUT/m.txt); [ "$c" -gt 0 -o "$a" -gt 0 ] && { say "MONKEY $where seed $seed: crashes $c, not responding $a"; why; }
+  done; say "done $where, memory $(adb shell dumpsys meminfo $PKG | grep 'TOTAL PSS' | tr -s ' ')"
+done
+adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0; adb shell am force-stop $PKG
+# big text
+adb shell settings put system font_scale 2.0; sleep 3
+for w in home settings search duplicates "editor|$DID|false" "editor|$VID|false" "make|Collage|$LID,$DID" "make|VideoMaker|$LID,$VID" lockedfolder "viewer|$DID|all|false"; do scr "$w"; sleep 2; shot "big-${w%%|*}"; done
+adb shell settings put system font_scale 1.0; adb shell settings put system user_rotation 1; sleep 3
+for w in home "editor|$DID|false" "editor|$VID|false" "make|Collage|$LID,$DID" "viewer|$DID|all|false" settings; do scr "$w"; sleep 2; shot "land-${w%%|*}"; done
+adb shell settings put system user_rotation 0
 say "crashes: $(adb logcat -d -b crash | grep -c "Process: $PKG")"; adb logcat -d -b crash | head -40
 python3 - "$OUT" <<'PY'
 import sys,glob,base64,io
