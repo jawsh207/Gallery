@@ -1,5 +1,7 @@
 package app.roll.gallery.data
 
+import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import android.content.Context
 import android.net.Uri
 import android.os.Handler
@@ -69,10 +71,11 @@ suspend fun makeVideo(
             .setEffects(Effects(emptyList(), listOf(frame)))
             .build()
     }
-    val mixesStillsAndClips = shots.any { it.media.isVideo } && shots.any { !it.media.isVideo }
+    val hdr = withContext(Dispatchers.IO) { shots.map { it.media }.distinct().count { it.isVideo && isHdrVideo(context, it) } }
     val pictures = EditedMediaItemSequence.Builder(items)
-        // Stills have no sound, so a silent track is made for them when clips around them have one.
-        .experimentalSetForceAudioTrack(mixesStillsAndClips || music != null)
+        // Each part must have sound if any has. Stills have none and neither do some clips, so a
+        // silent track is made for those.
+        .experimentalSetForceAudioTrack(shots.any { it.media.isVideo } || music != null)
         .build()
     val sequences = buildList {
         add(pictures)
@@ -81,8 +84,25 @@ suspend fun makeVideo(
             add(EditedMediaItemSequence.Builder(song).setIsLooping(true).build())
         }
     }
-    val composition = Composition.Builder(sequences).build()
+    val composition = Composition.Builder(sequences)
+        // HDR clips can't be joined to anything else as they are, so they're made ordinary.
+        .apply { if (hdr in 1 until shots.map { it.media }.distinct().size) setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL) }
+        .build()
     runTransformer(context, composition, output, onProgress)
+}
+
+/** Whether the video [media] is HDR (HLG or PQ, as phones film it). */
+private fun isHdrVideo(context: Context, media: Media): Boolean {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, media.uri)
+        val transfer = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COLOR_TRANSFER)?.toIntOrNull()
+        transfer == MediaFormat.COLOR_TRANSFER_HLG || transfer == MediaFormat.COLOR_TRANSFER_ST2084
+    } catch (_: Exception) {
+        false
+    } finally {
+        runCatching { retriever.release() }
+    }
 }
 
 /**

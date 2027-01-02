@@ -39,6 +39,11 @@ data class Media(
     val externalUri: Uri? = null,
     /** When the file arrived on the phone, in seconds; 0 if unknown. */
     val addedAt: Long = 0,
+    /**
+     * Whether [takenAt] is the moment it was taken. False when only the day was known (from its name)
+     * or nothing was, and it's when the file last changed.
+     */
+    val timeKnown: Boolean = true,
 ) {
     /** Where to open the file, e.g. content://media/external/images/media/42. */
     val uri: Uri

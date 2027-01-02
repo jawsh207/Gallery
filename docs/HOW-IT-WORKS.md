@@ -92,7 +92,8 @@ years. Videos show their length and favorites a heart.
 one before), like a camera burst or several tries at a shot, show as one tile in Photos with a
 count. The cover is the shot the camera marked as the burst's cover, or the newest. Opening it
 shows every shot, and selecting it selects the whole stack. Settings → Stack similar shots turns
-this off. Albums and search always show every shot.
+this off. Albums and search always show every shot. Photos that don't say what time they were taken,
+such as those saved by a messaging app, never stack.
 
 **Search.** The bar at the top of the main screen opens search; the gear on its right opens
 Settings. Every word you type must match. A word can be a kind ("videos", "photos",
@@ -155,7 +156,8 @@ selected photos can be taken out of them (Not them: those faces are kept away fr
 from now on) or moved to someone else. Anything marked Not a person is left out, along with
 faces very like it, so marking a pet once or twice clears it out of People. Corrections are kept
 in a file in Gallery's private storage, remembering each face by its photo and fingerprint so a
-tag still finds its face after the photo is edited; names from before tagging existed are taken
+tag still finds its face after the photo is edited, and someone keeps their name when the photos they
+were tagged in go to the trash or are deleted; names from before tagging existed are taken
 over the first time. The models themselves don't change: they learn nothing, but the
 corrections steer them. Settings → Text and people → Find people shows how far it's got and can
 turn it off, which forgets the faces found but keeps names and tags.
@@ -257,7 +259,7 @@ to 100, and vignette (darkened corners) and sharpen, from 0 to 100 (tap the numb
 back to 0). Highlights and shadows change only the light or dark parts, and with sharpening are
 worked out pixel by pixel in the background, so the preview catches up a moment after the
 slider. Markup draws on the photo with a pen or a see-through highlighter, or places text where
-you tap, in six colours, with undo and clear. Marks are kept by their place in the photo itself,
+you tap (a tap with the pen makes a dot), in six colours, with undo and clear. Marks are kept by their place in the photo itself,
 so they stay on what they were drawn on when it's cropped, turned, mirrored or straightened
 afterwards (text turns with the photo but never reads backwards), and land in the same place when
 it's saved full size. They show while cropping too.
@@ -278,7 +280,8 @@ happens the next time it opens (or the original is saved beside it as "name-reco
 leaves the original and adds "name-edited" next to it (or in Pictures/Edited if that folder
 can't hold photos). Saving works on the full-size photo, up to 8192 pixels on its longer side,
 and carries over the date, camera details and location. A photo with no date inside gets the one it
-was shown under, so it stays in its place. Photos in a wider range of colours than usual (Display P3) keep
+was shown under, so it stays in its place, and one whose date leaves out the time zone, as many
+cameras do, gets that, as Android can't place it without. Photos in a wider range of colours than usual (Display P3) keep
 it. Leaving with unsaved edits asks first, and if Android closes Gallery while it's in the
 background they're still there when you come back, as they are in the video editor. A photo that
 can't be opened says so.
@@ -287,7 +290,8 @@ can't be opened says so.
 Gallery's editor, and the share sheet has "Edit in Gallery" for photos. When the other app
 allows changing the original (Edit usually does), Save writes over it; otherwise the edit is
 saved as a copy in Pictures/Edited. A short message says whether it was saved, and the other app is
-told where. Closing the editor goes back to the other app.
+told where. Closing the editor goes back to the other app. Gallery won't open its own private files,
+such as those in the Locked folder, for another app.
 
 **Editing videos.** Edit in the viewer opens the video editor for videos. Drag the two ends of
 the bar under the video to trim it; the kept part plays on a loop. The turn button turns it a
@@ -339,7 +343,8 @@ oldest first.
   so the loop has no jump. Saved as a video (played through enough times to last at least
   three seconds, since not every player loops) in Movies/Gallery.
 - **Video maker:** photos and clips one after another, each photo for 2, 3 or 5 seconds and
-  clips in full with their sound, in a landscape, portrait or square frame, either fitted inside
+  clips in full with their sound (clips without any are fine among others), HDR clips turned
+  ordinary when they're mixed with anything else, in a landscape, portrait or square frame, either fitted inside
   it with black bars or filling it (cropping the edges). Music can be added from any audio file
   on the phone, chosen with Android's own file picker; it repeats if it's shorter than the video
   and is cut off at the end if it's longer. There are no transitions between shots. Saved as
@@ -552,6 +557,6 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 
 ## Tests
 
-The rules that don't need a phone (day and month grouping, header wording, album order, search matching, pick requests, album names and folders, memories, motion photo metadata, the text finder's boxes and reader's characters, the text file's lines, face finding, straightening, grouping and naming, tags, merging, Not them and Not a person, finding a tagged face again, the pet check's choice and crop, the faces and corrections files' lines, description fingerprints and matching, sorting into Things, the word-piece splitter (checked against CLIP's own when the models are built), duplicate fingerprints and grouping, collage layouts, gaps and crops, video trim, speed and crop maths, stacks, animation timing, the Collections tiles' order, Screenshots and Recently added, editing maths and saved-file names, highlights, shadows and Enhance, where locked items go back to, which locking answers got lost, where markup lands after other edits, which photos are animated or HDR, photos that can't be looked at, which searches are names, unsaved edits, the location and date in an edited video, the
+The rules that don't need a phone (day and month grouping, header wording, album order, search matching, pick requests, album names and folders, memories, motion photo metadata, the text finder's boxes and reader's characters, the text file's lines, face finding, straightening, grouping and naming, tags, merging, Not them and Not a person, finding a tagged face again, the pet check's choice and crop, the faces and corrections files' lines, description fingerprints and matching, sorting into Things, the word-piece splitter (checked against CLIP's own when the models are built), duplicate fingerprints and grouping, collage layouts, gaps and crops, video trim, speed and crop maths, stacks, animation timing, the Collections tiles' order, Screenshots and Recently added, editing maths and saved-file names, highlights, shadows and Enhance, where locked items go back to, which locking answers got lost, where markup lands after other edits, which photos are animated or HDR, photos that can't be looked at, which searches are names, unsaved edits, the location and date in an edited video, time zones missing from dates, the
 drag-to-select range, number and size formatting, camera names, and the widgets' choices of memory and photo) have tests in `app/src/test/`.
 They run before every build.

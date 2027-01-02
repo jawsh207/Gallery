@@ -1,5 +1,7 @@
 package app.roll.gallery.intents
 
+import android.content.ContentResolver
+import java.io.File
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -36,9 +38,9 @@ fun parseRequest(context: Context, intent: Intent?): ExternalRequest? {
     intent ?: return null
     return when (intent.action) {
         Intent.ACTION_VIEW, MediaStore.ACTION_REVIEW, MediaStore.ACTION_REVIEW_SECURE ->
-            intent.data?.let { ExternalRequest.View(it, intent.type) }
-        Intent.ACTION_EDIT -> intent.data?.let { ExternalRequest.Edit(it, intent.type, canWrite(context, it)) }
-        Intent.ACTION_SEND -> intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let {
+            intent.data?.takeIf { isTheirs(context, it) }?.let { ExternalRequest.View(it, intent.type) }
+        Intent.ACTION_EDIT -> intent.data?.takeIf { isTheirs(context, it) }?.let { ExternalRequest.Edit(it, intent.type, canWrite(context, it)) }
+        Intent.ACTION_SEND -> intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.takeIf { isTheirs(context, it) }?.let {
             ExternalRequest.Edit(it, intent.type, canWrite(context, it))
         }
         Intent.ACTION_GET_CONTENT, Intent.ACTION_PICK -> {
@@ -47,6 +49,19 @@ fun parseRequest(context: Context, intent: Intent?): ExternalRequest? {
             ExternalRequest.Pick(pickKinds(types), intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false))
         }
         else -> null
+    }
+}
+
+/**
+ * Whether [uri] is something another app may ask Gallery to open: anything but a file of Gallery's
+ * own. An app could otherwise name one in the Locked folder and have it shown without the screen
+ * lock.
+ */
+private fun isTheirs(context: Context, uri: Uri): Boolean {
+    if (uri.scheme == ContentResolver.SCHEME_CONTENT) return true
+    val file = uri.path?.let { runCatching { File(it).canonicalFile }.getOrNull() } ?: return false
+    return uri.scheme == ContentResolver.SCHEME_FILE && listOf(context.dataDir, context.createDeviceProtectedStorageContext().dataDir).none {
+        file.startsWith(it.canonicalFile)
     }
 }
 
@@ -62,7 +77,10 @@ private fun canWrite(context: Context, uri: Uri): Boolean =
  * a while to answer, so this isn't for the main thread.
  */
 fun externalMedia(context: Context, uri: Uri, mimeType: String?): Media {
-    val type = mimeType ?: runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: "image/*"
+    // Many apps only say "image/*". The exact kind decides how an edit is saved, so it's asked for.
+    val type = mimeType?.takeUnless { it.endsWith("/*") }
+        ?: runCatching { context.contentResolver.getType(uri) }.getOrNull()
+        ?: mimeType ?: "image/*"
     var name = uri.lastPathSegment.orEmpty()
     var size = 0L
     runCatching {

@@ -277,11 +277,11 @@ fun ViewerScreen(
     val hasFaces = set != MediaSet.Locked && set != MediaSet.Trash && !current.isVideo && faces[current.id]?.faces?.isNotEmpty() == true
     val textAsRead by viewModel.textAsRead.collectAsStateWithLifecycle()
     val textHere = textAsRead[current.id]
-    var newDate by remember { mutableStateOf<Long?>(null) }
+    // With the photo it's for, as another may be on screen by the time Android has asked.
+    var newDate by remember { mutableStateOf<Pair<Media, Long>?>(null) }
     // Changing the date needs write access to the file, asked for once the new date is picked.
     val dateRequest = rememberRequestLauncher { agreed ->
-        val date = newDate
-        if (agreed && date != null) viewModel.setTakenAt(current, date)
+        newDate?.let { (photo, date) -> if (agreed) viewModel.setTakenAt(photo, date) }
         newDate = null
     }
     val menu = buildList {
@@ -384,7 +384,7 @@ fun ViewerScreen(
                 takenAt = current.takenAt,
                 onPick = { millis ->
                     editingDate = false
-                    newDate = millis
+                    newDate = current to millis
                     dateRequest(viewModel.writeRequest(listOf(current)))
                 },
                 onDismiss = { editingDate = false },

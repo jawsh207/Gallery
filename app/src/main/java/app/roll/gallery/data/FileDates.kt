@@ -1,5 +1,9 @@
 package app.roll.gallery.data
 
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
@@ -52,6 +56,13 @@ fun dateFromName(name: String, zone: ZoneId, now: Long = System.currentTimeMilli
 }
 
 /**
+ * Whether the file [name] holds a day but no time of day, as messaging apps name photos
+ * ("IMG-20240512-WA0001.jpg"). [named] is what [dateFromName] made of it.
+ */
+fun isOnlyADay(name: String, named: Long, zone: ZoneId): Boolean =
+    NAME_MILLIS.find(name) == null && Instant.ofEpochMilli(named).atZone(zone).let { it == it.toLocalDate().atStartOfDay(zone) }
+
+/**
  * Makes a file Gallery just wrote ([target], inserted as pending) visible to other apps, from
  * [takenAt]. Android goes by the date inside a file and ignores one it's only told, so for a file
  * with none (a GIF, a saved picture) what counts is when the file itself last changed (see
@@ -74,16 +85,36 @@ private fun Context.fileAt(uri: Uri): File? {
 
 /**
  * [millis] as a photo's EXIF date and time ("2024:05:12 14:30:00") and time-zone offset
- * ("-04:00"), in [zone], for writing a corrected date into the photo itself.
+ * ("-04:00"), in [zone], for writing a corrected date into the photo itself. Always in plain
+ * digits: left to itself, a phone in Arabic or Persian writes its own, which nothing could read.
  */
 fun exifDateTime(millis: Long, zone: ZoneId): Pair<String, String> {
-    val time = java.time.Instant.ofEpochMilli(millis).atZone(zone)
-    val date = "%04d:%02d:%02d %02d:%02d:%02d".format(time.year, time.monthValue, time.dayOfMonth, time.hour, time.minute, time.second)
+    val time = Instant.ofEpochMilli(millis).atZone(zone)
+    val date = "%04d:%02d:%02d %02d:%02d:%02d".format(Locale.ROOT, time.year, time.monthValue, time.dayOfMonth, time.hour, time.minute, time.second)
     val seconds = time.offset.totalSeconds
     val sign = if (seconds < 0) "-" else "+"
-    val offset = "%s%02d:%02d".format(sign, kotlin.math.abs(seconds) / 3600, kotlin.math.abs(seconds) % 3600 / 60)
+    val offset = "%s%02d:%02d".format(Locale.ROOT, sign, kotlin.math.abs(seconds) / 3600, kotlin.math.abs(seconds) % 3600 / 60)
     return date to offset
 }
+
+/**
+ * The time-zone offset ("-04:00") that belongs with a photo's own date, [original] as its EXIF has
+ * it, when it doesn't say one; null if that date can't be read. Many cameras leave it out, and
+ * Android then works it out from when the file last changed, or gives up: a photo saved over would
+ * lose its date. It's what puts the date at [takenAt], the moment the photo is shown under, if an
+ * offset can; otherwise [zone]'s on that day.
+ */
+fun missingOffset(original: String, takenAt: Long, zone: ZoneId): String? {
+    val local = runCatching { LocalDateTime.parse(original.trim(), EXIF_TIME) }.getOrNull() ?: return null
+    // Cameras note the second, so the fraction of one doesn't count.
+    val seconds = local.toEpochSecond(ZoneOffset.UTC) - Math.floorDiv(takenAt, 1000L)
+    val fits = seconds % (15 * 60) == 0L && kotlin.math.abs(seconds) <= 14 * 60 * 60
+    val offset = if (fits) ZoneOffset.ofTotalSeconds(seconds.toInt()) else local.atZone(zone).offset
+    return exifDateTime(local.toInstant(offset).toEpochMilli(), offset).second
+}
+
+/** How EXIF writes a date and time. */
+private val EXIF_TIME = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.ROOT)
 
 /** The kinds of photo Gallery can write a date into. */
 private val DATED_PHOTOS = setOf("image/jpeg", "image/png", "image/webp")
@@ -96,11 +127,11 @@ fun canSetDate(mimeType: String): Boolean = mimeType in DATED_PHOTOS || mimeType
 
 /**
  * Changes when [media] was taken to [millis], inside the file, which is what Android goes by: a
- * date it's only told is ignored. So it works only for the kinds in [canSetDate]. Needs write access to the file (a write request, or Media
- * management). In a video a few bytes are changed where they are (see [setVideoDate]). In a photo
- * it means rewriting all of it, so it's done on a copy that then replaces the original safely (see
- * [EditBackups]), and only when Android gives Gallery all of it: otherwise the location would be
- * lost. Returns whether the date was changed.
+ * date it's only told is ignored. So it works only for the kinds in [canSetDate]. Needs write
+ * access to the file (a write request, or Media management). In a video a few bytes are changed
+ * where they are (see [setVideoDate]). In a photo it means rewriting all of it, so it's done on a
+ * copy that then replaces the original safely (see [EditBackups]), and only when Android gives
+ * Gallery all of it: otherwise the location would be lost. Returns whether the date was changed.
  */
 fun Context.setTakenAt(media: Media, millis: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean {
     if (media.isVideo) {

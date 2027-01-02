@@ -1,5 +1,7 @@
 package app.roll.gallery.data
 
+import java.util.Locale
+
 /**
  * The things the Create tab makes, with how many photos each needs ([least] to [most]) and
  * whether videos can be used too ([takesVideos]). Each is made on the phone and saved as a new
@@ -140,6 +142,6 @@ fun cellRect(cell: Cell, width: Float, height: Float, gap: Float): FloatArray {
 fun creationName(prefix: String, extension: String, millis: Long, zone: java.time.ZoneId): String {
     val time = java.time.Instant.ofEpochMilli(millis).atZone(zone)
     return "%s_%04d%02d%02d_%02d%02d%02d.%s".format(
-        prefix, time.year, time.monthValue, time.dayOfMonth, time.hour, time.minute, time.second, extension,
+        Locale.ROOT, prefix, time.year, time.monthValue, time.dayOfMonth, time.hour, time.minute, time.second, extension,
     )
 }

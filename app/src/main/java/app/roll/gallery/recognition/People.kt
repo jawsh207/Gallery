@@ -21,7 +21,7 @@ const val LIKE_NOT_A_PERSON = 0.5f
 
 /**
  * Everyone in [faces] (by photo id), with the corrections in [edits] applied. Tagged faces start
- * their person; faces marked not a person, faces like them, and faces the scan took for an
+ * their person, even while their photo is in the trash or gone; faces marked not a person, faces like them, and faces the scan took for an
  * animal's are left out unless tagged; the rest are grouped by [groupFaces], kept away from
  * anyone they were said not to be. A group is a person if it has an id (it was tagged) or
  * appears in at least [minPhotos] photos. Named people come first, then the rest by how many
@@ -30,7 +30,11 @@ const val LIKE_NOT_A_PERSON = 0.5f
 fun buildPeople(faces: Map<Long, FaceEntry>, edits: PeopleEdits = PeopleEdits(), minPhotos: Int = 3): List<Person> {
     val tagOf = HashMap<String, String>()
     // Later tags win, so a face tagged twice belongs to the person it was tagged as last.
-    for (tag in edits.tags) resolveMark(faces, tag.face)?.let { tagOf[it] = tag.personId }
+    val remembered = HashMap<String, MutableList<FloatArray>>()
+    for (tag in edits.tags) {
+        val key = resolveMark(faces, tag.face)
+        if (key != null) tagOf[key] = tag.personId else remembered.getOrPut(tag.personId) { ArrayList() } += tag.face.embedding
+    }
     val notThem = HashMap<String, MutableSet<String>>()
     for (tag in edits.notThem) resolveMark(faces, tag.face)?.let { notThem.getOrPut(it) { HashSet() } += tag.personId }
     val nobody = edits.nobody.mapNotNullTo(HashSet()) { resolveMark(faces, it) }
@@ -46,7 +50,7 @@ fun buildPeople(faces: Map<Long, FaceEntry>, edits: PeopleEdits = PeopleEdits(),
             else -> refs += ref
         }
     }
-    val people = groupFaces(refs, tagged, notThem).mapNotNull { group ->
+    val people = groupFaces(refs, tagged, notThem, remembered = remembered).mapNotNull { group ->
         val keys = group.faces.map { it.key }
         val photos = group.faces.mapTo(LinkedHashSet()) { it.photoId }
         if (group.id == null && photos.size < minPhotos) return@mapNotNull null

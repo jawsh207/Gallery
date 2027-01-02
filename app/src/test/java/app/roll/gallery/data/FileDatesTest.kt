@@ -55,4 +55,33 @@ class FileDatesTest {
         assertFalse(canSetDate("image/heic"))
         assertFalse(canSetDate("video/x-matroska"))
     }
+
+    @Test
+    fun aMissingTimeZoneIsWorkedOut() {
+        val zone = java.time.ZoneId.of("America/New_York")
+        // Shown at noon in Berlin's winter, so that's where the camera's clock was.
+        assertEquals("+01:00", missingOffset("2024:03:04 12:00:00", at(2024, 3, 4, 11) + 250, zone))
+        assertEquals("-05:00", missingOffset("2024:03:04 12:00:00", at(2026, 1, 1, 9, 7), zone))
+        assertEquals("-04:00", missingOffset("2024:07:04 12:00:00", at(2026, 1, 1, 9, 7), zone))
+        assertNull(missingOffset("    :  :     :  :  ", 0, zone))
+    }
+
+    @Test
+    fun datesAreWrittenInPlainDigitsInEveryLanguage() {
+        val before = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("fa-IR-u-nu-arabext"))
+            assertEquals("2024:05:12 14:30:00" to "+00:00", exifDateTime(at(2024, 5, 12, 14, 30), ZoneOffset.UTC))
+            assertEquals("Collage_20240512_143000.jpg", creationName("Collage", "jpg", at(2024, 5, 12, 14, 30), ZoneOffset.UTC))
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+    }
+
+    @Test
+    fun someNamesHoldOnlyADay() {
+        fun onlyDay(name: String) = isOnlyADay(name, date(name)!!, ZoneOffset.UTC)
+        assertTrue(onlyDay("IMG-20240512-WA0001.jpg"))
+        assertFalse(onlyDay("IMG_20240512_143000.jpg"))
+    }
 }
