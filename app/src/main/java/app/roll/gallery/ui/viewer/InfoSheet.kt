@@ -44,23 +44,26 @@ fun InfoSheet(media: Media, viewModel: GalleryViewModel, onDismiss: () -> Unit) 
     val camera by produceState<CameraDetails?>(null, media.id) { value = viewModel.cameraDetails(media) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
-            val (date, time) = takenAtText(media.takenAt, locale)
-            Text(date, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
-            Text(
-                time,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-            )
+            // Another app may hand over a file that doesn't say.
+            if (media.externalUri == null || media.timeKnown) {
+                val (date, time) = takenAtText(media.takenAt, locale)
+                Text(date, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
+                Text(
+                    time,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                )
+            }
             val sizeParts = listOfNotNull(
-                if (media.isVideo) formatDuration(media.durationMs) else megapixels(media.width, media.height),
+                if (!media.isVideo) megapixels(media.width, media.height) else if (media.durationMs > 0) formatDuration(media.durationMs) else null,
                 if (media.width > 0 && media.height > 0) "${media.width} × ${media.height}" else null,
-                formatBytes(media.sizeBytes),
+                if (media.sizeBytes > 0) formatBytes(media.sizeBytes) else null,
             )
             InfoRow(
                 if (media.isVideo) Icons.Outlined.Videocam else Icons.Outlined.Image,
                 media.fileName,
-                sizeParts.joinToString(" · "),
+                sizeParts.joinToString(" · ").ifEmpty { null },
             )
             // Files handed over by other apps have no folder Gallery can see.
             if (media.externalUri == null) {

@@ -84,7 +84,7 @@ fun ExternalViewer(media: Media, viewModel: GalleryViewModel, onClose: () -> Uni
             }
             AnimatedVisibility(controls && dragY == 0f, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
                 TopControls(
-                    media.takenAt, onClose,
+                    media.takenAt.takeIf { media.timeKnown }, onClose,
                     menu = if (media.isVideo) emptyList() else listOf(
                         BarAction(Icons.Outlined.Wallpaper, stringResource(R.string.set_wallpaper)) { wallpaper = true },
                     ),

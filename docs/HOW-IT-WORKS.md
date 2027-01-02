@@ -267,19 +267,19 @@ it's saved full size. They show while cropping too.
 Filters has Vivid, Warm, Cool, Fade, Mono, Noir and Sepia, then the moods, fuller looks that
 change several things at once: Airy, Golden hour, Night lights, Film, Pastel, Crisp, Matte, and
 Teal & orange. Each is shown on a small copy of the photo. Straightening zooms the photo in just enough that its tilted edges never leave empty
-corners, so a small tilt loses a little of the edges. Holding the photo shows the original
-colours. Nothing changes until you save. **Save**
+corners, so a small tilt loses a little of the edges. Holding the photo shows it
+without the colour changes, sharpening, vignette and markup. Nothing changes until you save. **Save**
 writes over the original, after Android asks you to allow it (unless Media management is on);
 it's offered only for JPEG, PNG and WebP, the formats Android can write back, and only when nothing
 would be lost for good: motion photos (which would lose their video), animated pictures (which would
-become a still), photos bigger than 8192 pixels and ones Android won't let Gallery read whole are
+become a still), photos bigger than 8192 pixels (unless they're long and narrow) and ones Android won't let Gallery read whole are
 saved as a copy instead. An edited HDR photo comes out without its HDR, so for those Save as copy
 comes first, and Replace original asks again before doing it. The edited photo is first
 written to a file of Gallery's own and checked, and the original is kept aside until it has been
 completely replaced. If saving fails the original is put back; if the app is stopped part way, that
 happens the next time it opens (or the original is saved beside it as "name-recovered"). **Save as copy**
 leaves the original and adds "name-edited" next to it (or in Pictures/Edited if that folder
-can't hold photos). Saving works on the full-size photo, up to 8192 pixels on its longer side,
+can't hold photos). Saving works on the full-size photo, up to 8192 pixels on its longer side (long screenshots and panoramas can be longer),
 and carries over the date, camera details and location. A photo with no date inside gets the one it
 was shown under, so it stays in its place, and one whose date leaves out the time zone, as many
 cameras do, gets that, as Android can't place it without. Photos in a wider range of colours than usual (Display P3) keep
@@ -301,7 +301,8 @@ What it found is kept in a small file, so each photo is only opened once. Withou
 Gallery goes by one in the file name, and last by when the file changed.
 
 **Editing videos.** Edit in the viewer opens the video editor for videos. Drag the two ends of
-the bar under the video to trim it; the kept part plays on a loop. The turn button turns it a
+the bar under the video to trim it; the kept part plays on a loop. A video that doesn't say how long it is can only be trimmed
+at its end, once Gallery has worked its length out. The turn button turns it a
 quarter clockwise; the shape chips cut it to square, 16:9, 9:16 or 4:3 around the middle (after
 turning), with the parts cut off dimmed; the speed chips go from a quarter speed to four times
 (the sound, if there is any, changes speed too, keeping its pitch); and Remove sound takes the sound out. The photo

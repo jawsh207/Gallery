@@ -413,12 +413,12 @@ fun ViewerScreen(
 }
 
 /**
- * The back arrow, when the item was taken, and a menu of less-used actions ([menu], left out
+ * The back arrow, when the item was taken (left out if [takenAt] is null, as it's not known), and a menu of less-used actions ([menu], left out
  * when empty), over a fade so they read on bright photos.
  */
 @Composable
-internal fun TopControls(takenAt: Long, onBack: () -> Unit, menu: List<BarAction> = emptyList()) {
-    val (date, time) = takenAtText(takenAt, currentLocale())
+internal fun TopControls(takenAt: Long?, onBack: () -> Unit, menu: List<BarAction> = emptyList()) {
+    val taken = takenAt?.let { takenAtText(it, currentLocale()) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -432,8 +432,10 @@ internal fun TopControls(takenAt: Long, onBack: () -> Unit, menu: List<BarAction
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), tint = Color.White)
         }
         Column(Modifier.padding(start = 4.dp).weight(1f)) {
-            Text(date, color = Color.White, style = MaterialTheme.typography.titleMedium)
-            Text(time, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
+            if (taken != null) {
+                Text(taken.first, color = Color.White, style = MaterialTheme.typography.titleMedium)
+                Text(taken.second, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
+            }
         }
         if (menu.isNotEmpty()) {
             var open by remember { mutableStateOf(false) }

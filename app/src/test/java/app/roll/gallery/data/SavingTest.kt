@@ -50,4 +50,16 @@ class SavingTest {
         assertTrue(hasHdr(bytes("urn:iso:std:iso:ts:21496:-1")))
         assertFalse(hasHdr(bytes("an ordinary photo")))
     }
+
+    @Test
+    fun longScreenshotsAreSavedWhole() {
+        assertEquals(1f, saveScale(1080, 15_000, "image/png"), 0f)
+        assertEquals(1f, saveScale(4000, 3000, "image/jpeg"), 0f)
+        // A 108-megapixel photo still ends up 8192 pixels long.
+        assertEquals(8192f, saveScale(12_000, 9000, "image/jpeg") * 12_000, 2f)
+        // No longer than a WebP can be.
+        assertEquals(16_000f, saveScale(1080, 20_000, "image/webp") * 20_000, 2f)
+        // Shrunk to a set longer side when that's what's asked for.
+        assertEquals(1280f, fitScale(1080, 15_000, 1280, longest = 1280) * 15_000, 2f)
+    }
 }

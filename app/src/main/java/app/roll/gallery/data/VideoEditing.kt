@@ -1,5 +1,7 @@
 package app.roll.gallery.data
 
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import android.content.Context
@@ -126,6 +128,30 @@ private fun hasSound(context: Context, media: Media): Boolean {
         false
     } finally {
         runCatching { retriever.release() }
+    }
+}
+
+/**
+ * How long the video [media] is in milliseconds, for one the media store has no length for: some
+ * are written without it, such as what a browser records. Then it's when the last picture in it
+ * shows, which takes going through the file. 0 if it can't be read.
+ */
+fun videoLength(context: Context, media: Media): Long {
+    val extractor = MediaExtractor()
+    return try {
+        extractor.setDataSource(context, media.uri, null)
+        val track = (0 until extractor.trackCount).first { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty().startsWith("video/") }
+        extractor.selectTrack(track)
+        var last = 0L
+        while (extractor.sampleTime >= 0) {
+            last = maxOf(last, extractor.sampleTime)
+            if (!extractor.advance()) break
+        }
+        last / 1000
+    } catch (_: Exception) {
+        0
+    } finally {
+        extractor.release()
     }
 }
 

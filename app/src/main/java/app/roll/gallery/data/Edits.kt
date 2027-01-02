@@ -267,19 +267,21 @@ enum class CropHandle { TopLeft, TopRight, BottomLeft, BottomRight, Move }
  * The crop after dragging [handle] by ([dx], [dy]) pixels, on a photo shown [width] × [height]
  * pixels. Corners resize (keeping [ratio], width ÷ height, when given) with the opposite corner
  * fixed; [CropHandle.Move] slides the whole frame. The frame stays inside the photo and at
- * least [minSize] pixels across.
+ * least [minSize] pixels across, or as much of that as there's room for: a long screenshot can
+ * be shown narrower than that.
  */
 fun dragCrop(crop: CropRect, handle: CropHandle, dx: Float, dy: Float, ratio: Float?, width: Float, height: Float, minSize: Float): CropRect {
-    var l = crop.left * width
-    var t = crop.top * height
-    var r = crop.right * width
-    var b = crop.bottom * height
+    // Rounding can put an edge a hair outside, which would leave a full-width frame no room at all.
+    var l = (crop.left * width).coerceIn(0f, width)
+    var t = (crop.top * height).coerceIn(0f, height)
+    var r = (crop.right * width).coerceIn(l, width)
+    var b = (crop.bottom * height).coerceIn(t, height)
     if (handle == CropHandle.Move) {
         val w = r - l
         val h = b - t
         l = (l + dx).coerceIn(0f, width - w)
         t = (t + dy).coerceIn(0f, height - h)
-        return CropRect(l / width, t / height, (l + w) / width, (t + h) / height)
+        return CropRect(l / width, t / height, ((l + w) / width).coerceAtMost(1f), ((t + h) / height).coerceAtMost(1f))
     }
     val movesLeft = handle == CropHandle.TopLeft || handle == CropHandle.BottomLeft
     val movesTop = handle == CropHandle.TopLeft || handle == CropHandle.TopRight
@@ -288,8 +290,8 @@ fun dragCrop(crop: CropRect, handle: CropHandle, dx: Float, dy: Float, ratio: Fl
     val anchorY = if (movesTop) b else t
     val maxW = if (movesLeft) anchorX else width - anchorX
     val maxH = if (movesTop) anchorY else height - anchorY
-    var w = ((if (movesLeft) r - (l + dx) else (r + dx) - l)).coerceIn(minSize, maxW.coerceAtLeast(minSize))
-    var h = ((if (movesTop) b - (t + dy) else (b + dy) - t)).coerceIn(minSize, maxH.coerceAtLeast(minSize))
+    var w = ((if (movesLeft) r - (l + dx) else (r + dx) - l)).coerceIn(minOf(minSize, maxW), maxW)
+    var h = ((if (movesTop) b - (t + dy) else (b + dy) - t)).coerceIn(minOf(minSize, maxH), maxH)
     if (ratio != null) {
         // Follow whichever side moved more, then shrink both to fit.
         if (w / ratio > h) h = w / ratio else w = h * ratio
@@ -300,5 +302,6 @@ fun dragCrop(crop: CropRect, handle: CropHandle, dx: Float, dy: Float, ratio: Fl
     r = l + w
     t = if (movesTop) anchorY - h else anchorY
     b = t + h
-    return CropRect(l / width, t / height, r / width, b / height)
+    fun share(at: Float, of: Float) = (at / of).coerceIn(0f, 1f)
+    return CropRect(share(l, width), share(t, height), share(r, width), share(b, height))
 }

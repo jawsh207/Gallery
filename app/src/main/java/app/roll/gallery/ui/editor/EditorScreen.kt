@@ -216,6 +216,12 @@ fun EditorScreen(
         turned = from.draw()
         turnedFrom = from
     }
+    // The photo without highlights, shadows and sharpening, turned the same way, to compare with.
+    // Only made once it's wanted.
+    var untouched by remember(source, edits.quarterTurns, edits.flipped) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(comparing, source, edits.quarterTurns, edits.flipped) {
+        if (comparing && untouched == null && source != null) untouched = Turned(source, edits.quarterTurns, edits.flipped).draw()
+    }
     val scope = rememberCoroutineScope()
     var turning by remember { mutableStateOf(false) }
     // Draws the photo turned as [change] leaves it, and only then makes the change, so the new
@@ -337,7 +343,7 @@ fun EditorScreen(
                         modifier = Modifier.fillMaxSize().padding(16.dp),
                     )
                     else -> EditedImage(
-                        image = image,
+                        image = untouched.takeIf { comparing } ?: image,
                         edits = edits,
                         filter = if (comparing) null else filter,
                         modifier = Modifier

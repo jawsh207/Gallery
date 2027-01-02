@@ -1,5 +1,9 @@
 package app.roll.gallery.intents
 
+import android.media.MediaMetadataRetriever
+import androidx.exifinterface.media.ExifInterface
+import app.roll.gallery.data.exifMillis
+import app.roll.gallery.data.videoDateMillis
 import app.roll.gallery.data.dateOfFile
 import app.roll.gallery.data.MediaStoreSource
 import java.time.ZoneId
@@ -94,20 +98,53 @@ fun externalMedia(context: Context, uri: Uri, mimeType: String?): Media {
             }
         }
     }
+    val zone = ZoneId.systemDefault()
+    val isVideo = type.startsWith("video/")
     var takenAt = 0L
+    var changed = 0L
     if (uri.authority == MediaStore.AUTHORITY) {
         runCatching {
             val columns = arrayOf(MediaStore.MediaColumns.DATE_TAKEN, MediaStore.MediaColumns.DATE_MODIFIED)
             context.contentResolver.query(uri, columns, null, null, null)?.use { c ->
-                // As in Gallery itself (see [MediaStoreSource.load]), so an edit stays in its place.
-                if (c.moveToFirst()) takenAt = c.getLong(0).takeIf { it > 0 } ?: dateOfFile(name, c.getLong(1) * 1000, ZoneId.systemDefault()).first
+                if (c.moveToFirst()) {
+                    takenAt = c.getLong(0)
+                    changed = c.getLong(1) * 1000
+                }
             }
         }
     }
+    val (filmedAt, duration) = if (isVideo) videoTimes(context, uri) else 0L to 0L
+    if (takenAt <= 0) {
+        // As in Gallery itself (see [MediaStoreSource.load]), so an edit stays in its place, except
+        // that the date inside is looked for here, as only the media store would have read it.
+        val (fromFile, exact) = dateOfFile(name, changed, zone)
+        val inside = if (isVideo) filmedAt else if (exact) 0 else photoTime(context, uri, zone)
+        takenAt = inside.takeIf { it > 0 } ?: fromFile
+    }
     return Media(
-        id = uri.hashCode().toLong(), isVideo = type.startsWith("video/"), mimeType = type,
+        id = uri.hashCode().toLong(), isVideo = isVideo, mimeType = type,
         takenAt = takenAt.takeIf { it > 0 } ?: System.currentTimeMillis(), modifiedAt = 0,
-        width = 0, height = 0, durationMs = 0, albumId = 0, albumName = "", path = "", fileName = name,
+        width = 0, height = 0, durationMs = duration, albumId = 0, albumName = "", path = "", fileName = name,
         sizeBytes = size, isFavorite = false, isTrashed = false, expiresAt = 0, externalUri = uri, timeKnown = takenAt > 0,
     )
+}
+
+/** The date inside the photo at [uri], taken to be in [zone] if it doesn't say, in milliseconds since 1970; 0 if there's none. */
+private fun photoTime(context: Context, uri: Uri, zone: ZoneId): Long = runCatching {
+    val exif = requireNotNull(context.contentResolver.openInputStream(uri)).use { ExifInterface(it) }
+    exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)?.let { exifMillis(it, exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL), zone) }
+}.getOrNull() ?: 0
+
+/** When the video at [uri] was filmed (milliseconds since 1970) and how long it is (milliseconds); 0 for what it doesn't say. */
+private fun videoTimes(context: Context, uri: Uri): Pair<Long, Long> {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, uri)
+        val filmed = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)?.let(::videoDateMillis)
+        (filmed ?: 0L) to (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L)
+    } catch (_: Exception) {
+        0L to 0L
+    } finally {
+        runCatching { retriever.release() }
+    }
 }

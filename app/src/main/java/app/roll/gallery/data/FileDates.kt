@@ -135,6 +135,17 @@ fun exifMillis(original: String, offset: String?, zone: ZoneId): Long? {
     return local.atZone(at).toInstant().toEpochMilli().takeIf { it > 0 }
 }
 
+/**
+ * When a video was filmed, from its own date as Android reads it ("20240512T143000.000Z"), in
+ * milliseconds since 1970; null if it can't be read. One that was never set comes out as 1904, which
+ * is where videos count from, so anything before 1970 is no date either.
+ */
+fun videoDateMillis(date: String): Long? =
+    runCatching { LocalDateTime.parse(date.take(15), VIDEO_TIME).toInstant(ZoneOffset.UTC).toEpochMilli() }.getOrNull()?.takeIf { it > 0 }
+
+/** How Android writes a video's date and time, always in UTC. */
+private val VIDEO_TIME = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss", Locale.ROOT)
+
 /** How EXIF writes a date and time. */
 private val EXIF_TIME = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.ROOT)
 

@@ -83,6 +83,32 @@ class EditsTest {
         assertEquals(CropRect(0f, 0f, 1f, 1f), big.rounded())
     }
 
+    @Test
+    fun aNarrowPhotosCropStaysInside() {
+        // A long screenshot, shown narrower than the smallest a crop is usually allowed to be.
+        val dragged = dragCrop(CropRect(), CropHandle.BottomRight, -5f, -200f, null, 86f, 1200f, 126f)
+        assertEquals(1f, dragged.right, 0.001f)
+        assertTrue(dragged.bottom < 1f)
+        val moved = dragCrop(dragged, CropHandle.Move, 30f, 50f, null, 86f, 1200f, 126f)
+        assertEquals(0f, moved.left, 0.001f)
+        assertEquals(50f / 1200f, moved.top, 0.001f)
+    }
+
+    @Test
+    fun draggingNeverLeavesThePhoto() {
+        val random = java.util.Random(1)
+        repeat(20_000) {
+            val w = 700f + random.nextInt(300)
+            val h = 700f + random.nextInt(900)
+            var crop = CropRect()
+            repeat(40) {
+                val handle = CropHandle.entries[random.nextInt(CropHandle.entries.size)]
+                crop = dragCrop(crop, handle, (random.nextFloat() - 0.5f) * 1500, (random.nextFloat() - 0.5f) * 1500, null, w, h, 126f)
+                assertTrue("$crop", crop.left >= 0f && crop.top >= 0f && crop.right <= 1f && crop.bottom <= 1f && crop.left < crop.right && crop.top < crop.bottom)
+            }
+        }
+    }
+
     private fun CropRect.rounded() = CropRect(r(left), r(top), r(right), r(bottom))
     private fun r(v: Float) = Math.round(v * 1000) / 1000f
 
