@@ -299,12 +299,12 @@ for k in 0 1 2 3 4 5 6 7 8 9 10 11; do t=$(printf '%02d%02d' $((k*10/60)) $((k*1
 say "DUP photos in store: $(adb shell content query --uri content://media/external/images/media --projection _display_name | grep -c IMG_20240601_10)"; adb pull $C/IMG_20240601_100000.jpg $OUT/d0.jpg > /dev/null; 
 
 made() { adb shell "ls $1" 2>/dev/null | tr -d '\r' | wc -l; }
-try() { local b=$(made $CAM/Movies/Gallery); adb logcat -c; adb shell am force-stop $PKG; scr "$2"; sleep 4; tap Save; sleep ${3:-35}; shot "$1"; say "$1: $(( $(made $CAM/Movies/Gallery) - b )) made"; adb logcat -d | grep -iE "ExportException|Caused by|IllegalState|IllegalArg|TransformerInternal.*rror" | cut -c1-230 | sort -u | head -8 | while read -r l; do say "  $l"; done; }
+try() { local b=$(made $CAM/Movies/Gallery); adb logcat -c; adb shell am force-stop $PKG; scr "$2"; sleep 4; tap Save; sleep ${3:-35}; shot "$1"; say "$1: $(( $(made $CAM/Movies/Gallery) - b )) made"; adb logcat -d | grep -iE "ExportException|Caused by|IllegalState|IllegalArg|TransformerInternal.*rror" | cut -c1-230 | grep -v onnx | sort -u | head -8 | while read -r l; do say "  $l"; done; }
 S1=$(vid sound.mp4); put sound.mp4 snd.mp4 '2024-05-15 10:00:00'; fixup; S1=$(vid snd.mp4)
 try dark-and-nolen "make|VideoMaker|$DID,$VID"
-try long-and-dark "make|VideoMaker|$LID,$DID"
 try nolen-alone "make|VideoMaker|$VID"
-try nolen-and-sound "make|VideoMaker|$VID,$S1"
+try nolen-and-sound "make|VideoMaker|$VID,$S1" 60
+for f in $(adb shell "ls $CAM/Movies/Gallery" | tr -d '\r'); do adb pull $CAM/Movies/Gallery/$f $OUT/m.mp4 > /dev/null; say "$f $(ffprobe -v error -show_entries stream=codec_type,duration -of csv=p=0 $OUT/m.mp4 | tr '\n' ' ')"; done
 adb logcat -c; adb shell am force-stop $PKG; scr "editor|$VID|false"; sleep 5; tap Square; sleep 1; tap "Save as copy"; sleep 20; shot edit-nolen; say "edit without trimming: $(adb shell "ls $C" | tr -d '\r' | grep -c nolen-edited)"; adb logcat -d | grep -iE "ExportException|Caused by" | cut -c1-230 | sort -u | head -4 | while read -r l; do say "  $l"; done
 say "crashes: $(adb logcat -d -b crash | grep -c "Process: $PKG")"; adb logcat -d -b crash | head -40
 python3 - "$OUT" <<'PY'

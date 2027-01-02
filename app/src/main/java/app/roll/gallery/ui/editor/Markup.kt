@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.editor
 
+import app.roll.gallery.ui.components.CompactText
 import androidx.annotation.StringRes
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
@@ -189,7 +190,7 @@ fun MarkupTools(
                 FilterChip(
                     selected = tool == entry,
                     onClick = { onTool(entry) },
-                    label = { Text(stringResource(label)) },
+                    label = { CompactText(stringResource(label)) },
                     leadingIcon = { Icon(icon, contentDescription = null, Modifier.size(18.dp)) },
                 )
             }
