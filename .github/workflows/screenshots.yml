@@ -53,7 +53,7 @@ jobs:
 
       - name: Draw the sample pictures
         run: |
-          sudo apt-get install -y -qq ffmpeg > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           python3 -m pip install --quiet --break-system-packages numpy "pillow>=10.1"
           python3 scripts/sample_photos.py "$RUNNER_TEMP/photos"
 
