@@ -145,3 +145,7 @@ fun creationName(prefix: String, extension: String, millis: Long, zone: java.tim
         Locale.ROOT, prefix, time.year, time.monthValue, time.dayOfMonth, time.hour, time.minute, time.second, extension,
     )
 }
+
+/** [photos] in the order of [places] (ids), with any it doesn't have at the end. */
+fun inOrder(photos: List<Media>, places: LongArray): List<Media> =
+    photos.sortedBy { photo -> places.indexOf(photo.id).let { if (it < 0) places.size else it } }

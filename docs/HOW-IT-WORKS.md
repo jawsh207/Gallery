@@ -343,7 +343,7 @@ oldest first. Going back to the grid, they're still chosen.
 - **Collage:** 2 to 9 photos in one picture. Pick a layout (rows, columns, one big photo with
   the rest beside it, and more), a shape (square, portrait, story or landscape), the spacing,
   how round the corners are, and a white or black background. Tap one photo and then another
-  to swap them. Each photo fills its cell, cut around its middle. Saved as a 3000-pixel JPEG in
+  to swap them, which stays if Android closes Gallery meanwhile. Each photo fills its cell, cut around its middle. Saved as a 3000-pixel JPEG in
   Pictures/Gallery.
 - **Animation:** 2 to 60 photos shown one after another, quickly, previewed on a loop. Speed
   goes from half a second down to a tenth of a second per photo, and it can play there and back

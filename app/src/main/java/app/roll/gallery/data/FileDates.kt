@@ -63,6 +63,17 @@ fun isOnlyADay(name: String, named: Long, zone: ZoneId): Boolean =
     NAME_MILLIS.find(name) == null && Instant.ofEpochMilli(named).atZone(zone).let { it == it.toLocalDate().atStartOfDay(zone) }
 
 /**
+ * When the file [name], last changed at [changed], seems to be from when nothing inside says so:
+ * the date in its name, else when it last changed, which also gives the time if the name has only
+ * that day. With it, whether that's the exact moment.
+ */
+fun dateOfFile(name: String, changed: Long, zone: ZoneId): Pair<Long, Boolean> {
+    val named = dateFromName(name, zone) ?: return changed to false
+    if (!isOnlyADay(name, named, zone)) return named to true
+    return (if (dayOf(named, zone) == dayOf(changed, zone)) changed else named) to false
+}
+
+/**
  * Makes a file Gallery just wrote ([target], inserted as pending) visible to other apps, from
  * [takenAt]. Android goes by the date inside a file and ignores one it's only told, so for a file
  * with none (a GIF, a saved picture) what counts is when the file itself last changed (see

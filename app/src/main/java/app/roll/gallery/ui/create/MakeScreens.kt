@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.create
 
+import app.roll.gallery.data.inOrder
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.AbsoluteAlignment
@@ -176,7 +177,9 @@ fun CollageScreen(viewModel: GalleryViewModel, photos: List<Media>, onBack: () -
     var gap by rememberSaveable { mutableFloatStateOf(0.4f) }
     var corners by rememberSaveable { mutableFloatStateOf(0.3f) }
     var dark by rememberSaveable { mutableStateOf(false) }
-    var order by remember(photos) { mutableStateOf(photos) }
+    // By id, so the order the photos were put in stays when one of them changes.
+    var places by rememberSaveable { mutableStateOf(photos.map { it.id }.toLongArray()) }
+    val order = remember(photos, places) { inOrder(photos, places) }
     var picked by remember { mutableStateOf<Int?>(null) }
     val making by viewModel.making.collectAsStateWithLifecycle()
     val background = if (dark) Color.Black else Color.White
@@ -191,12 +194,13 @@ fun CollageScreen(viewModel: GalleryViewModel, photos: List<Media>, onBack: () -
             Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         ) {
             CollagePreview(order, layouts[layout], shape, gap, corners, background, picked) { index ->
-                val first = picked
+                // One deleted meanwhile may have been the one picked.
+                val first = picked?.takeIf { it in order.indices }
                 picked = when {
                     first == null -> index
                     first == index -> null
                     else -> {
-                        order = order.toMutableList().apply { val a = this[first]; this[first] = this[index]; this[index] = a }
+                        places = order.map { it.id }.toLongArray().apply { val a = this[first]; this[first] = this[index]; this[index] = a }
                         null
                     }
                 }

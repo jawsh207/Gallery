@@ -18,7 +18,6 @@ import android.provider.MediaStore.MediaColumns
 class MediaStoreSource(private val context: Context) {
     private val resolver = context.contentResolver
 
-
     /**
      * Every photo and video, trashed ones included, newest first. One query for both, so the
      * library and the trash always agree. Files still being written (pending) are left out.
@@ -70,18 +69,16 @@ class MediaStoreSource(private val context: Context) {
                 // else the date inside as Gallery read it (see [PhotoDates]), else a day in its
                 // name, else when the file last changed, which also gives the time on that day.
                 val inside = c.getLong(taken).takeIf { it > 0 }
-                val named = if (inside == null) dateFromName(fileName, zone) else null
-                val onlyDay = named != null && isOnlyADay(fileName, named, zone)
-                val changed = modifiedSec * 1000
-                val read = if (inside == null && !isVideo && (named == null || onlyDay)) PhotoDates.known(context, rowId, modifiedSec) else null
+                val (fromFile, exact) = if (inside == null) dateOfFile(fileName, modifiedSec * 1000, zone) else inside to true
+                val read = if (!exact && !isVideo) PhotoDates.known(context, rowId, modifiedSec) else null
                 all += Media(
                     id = rowId,
                     isVideo = isVideo,
                     mimeType = c.getString(mime) ?: if (isVideo) "video/*" else "image/*",
-                    takenAt = inside ?: read ?: named?.takeUnless { onlyDay && dayOf(it, zone) == dayOf(changed, zone) } ?: changed,
+                    takenAt = read ?: fromFile,
                     modifiedAt = modifiedSec,
                     addedAt = c.getLong(added),
-                    timeKnown = inside != null || read != null || (named != null && !onlyDay),
+                    timeKnown = exact || read != null,
                     width = if (sideways) h else w,
                     height = if (sideways) w else h,
                     durationMs = if (isVideo) c.getLong(duration) else 0,

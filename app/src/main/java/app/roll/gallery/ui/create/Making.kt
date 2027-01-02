@@ -29,6 +29,10 @@ object Making {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
 
+    // The one [MakingService] is up for. Not always [job]: one that was stopped may still be
+    // finishing off when the next starts.
+    private var serviceFor: Job? = null
+
     private val _progress = MutableStateFlow<Float?>(null)
 
     /** How far it is (0 to 1), or null when nothing is being made. */
@@ -49,7 +53,10 @@ object Making {
         lateinit var mine: Deferred<Boolean>
         mine = scope.async(start = CoroutineStart.LAZY) {
             _progress.value = 0f
-            if (keepGoing) MakingService.start(context)
+            if (keepGoing) {
+                serviceFor = mine
+                MakingService.start(context)
+            }
             val saved = try {
                 make()
             } catch (e: CancellationException) {
@@ -57,10 +64,11 @@ object Making {
             } catch (_: Exception) {
                 false
             } finally {
-                // Cancelled by the next one starting, it mustn't stop that one's.
-                if (job == null || job === mine) {
-                    _progress.value = null
-                    if (keepGoing) MakingService.stop(context)
+                // Cancelled by the next one starting, it mustn't end that one's progress or service.
+                if (job == null || job === mine) _progress.value = null
+                if (serviceFor === mine) {
+                    serviceFor = null
+                    MakingService.stop(context)
                 }
             }
             _finished.emit(if (saved) done else R.string.made_failed)
@@ -84,22 +92,26 @@ object Making {
         _progress.value = null
     }
 
+    /** Saves the finished video [file] with [save], as [keep] does, and removes it from the cache. */
+    suspend fun keep(context: Context, file: File, save: (File) -> Uri?): Boolean = try {
+        keep(context) { save(file) }
+    } finally {
+        file.delete()
+    }
+
     /**
-     * Saves the finished video [file] with [save] and removes it from the cache. Copying a big one
-     * takes a while and can't be stopped part way, so if Cancel was pressed meanwhile, what it
-     * saved is taken away again. Returns whether it's saved.
+     * Saves what was made with [save]. That can take a while and can't be stopped part way, so if
+     * Cancel was pressed meanwhile, what it saved is taken away again. Returns whether it's saved.
      */
-    suspend fun keep(context: Context, file: File, save: (File) -> Uri?): Boolean {
+    suspend fun keep(context: Context, save: () -> Uri?): Boolean {
         var saved: Uri? = null
         try {
-            withContext(Dispatchers.IO) { saved = save(file) }
+            withContext(Dispatchers.IO) { saved = save() }
         } catch (e: CancellationException) {
             withContext(NonCancellable + Dispatchers.IO) {
                 saved?.let { runCatching { context.contentResolver.delete(it, null, null) } }
             }
             throw e
-        } finally {
-            file.delete()
         }
         return saved != null
     }
