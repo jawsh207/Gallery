@@ -9,8 +9,8 @@ import java.io.File
 import java.io.RandomAccessFile
 
 /**
- * Keeping where a video was filmed in an edited copy of it: the encoder writes a new file that
- * doesn't say. An MP4 is a row of boxes, each its length, a four-letter name and its contents; the
+ * Keeping where and when a video was filmed in an edited copy of it: the encoder writes a new file
+ * that doesn't say where, and says it was filmed just now. An MP4 is a row of boxes, each its length, a four-letter name and its contents; the
  * one called "moov" describes the video, and the location goes in a "udta" box inside it.
  */
 
@@ -56,6 +56,32 @@ fun addVideoLocation(file: File, location: String): Boolean = RandomAccessFile(f
         }
         false
     }
+}
+
+/**
+ * Writes when it was filmed, [millis] since 1970, into the MP4 [file], in the place its encoder put
+ * the time it was made. Android goes by that rather than by what Gallery tells it, and would move
+ * an edited copy to today. Returns whether it did.
+ */
+fun setVideoDate(file: File, millis: Long): Boolean = RandomAccessFile(file, "rw").use { f ->
+    val (start, length) = findMoov(f) ?: return false
+    val seconds = millis / 1000 + FROM_1904
+    var at = start + 8
+    while (at + 8 <= start + length) {
+        f.seek(at)
+        val size = f.readInt().toLong() and 0xFFFFFFFFL
+        val name = ByteArray(4).also(f::readFully).toString(Charsets.ISO_8859_1)
+        if (size < 8) return false
+        if (name == "mvhd") {
+            // Its version says how long its numbers are; then come when it was made and changed.
+            val version = f.readInt() ushr 24
+            if (version == 0 && seconds !in 0..0xFFFFFFFFL || version > 1) return false
+            repeat(2) { if (version == 0) f.writeInt(seconds.toInt()) else f.writeLong(seconds) }
+            return true
+        }
+        at += size
+    }
+    false
 }
 
 /** Where the "moov" box of [f] starts and how long it is, or null if there isn't a plain one. */
@@ -119,6 +145,9 @@ internal fun box(name: String, contents: ByteArray): ByteArray = bytes {
 
 private fun bytes(write: (DataOutputStream) -> Unit): ByteArray =
     ByteArrayOutputStream().also { out -> DataOutputStream(out).use(write) }.toByteArray()
+
+/** Seconds from the start of 1904, which MP4 times count from, to the start of 1970. */
+private const val FROM_1904 = 2_082_844_800L
 
 /** The name of the box that holds a location: a copyright sign and "xyz". */
 private const val LOCATION = "\u00a9xyz"

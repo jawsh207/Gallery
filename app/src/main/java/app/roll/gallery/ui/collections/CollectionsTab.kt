@@ -1,5 +1,7 @@
 package app.roll.gallery.ui.collections
 
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import app.roll.gallery.ui.components.StayAtTop
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -134,7 +136,10 @@ fun CollectionsTab(
             CollectionTile.Trash -> onOpenTrash()
         }
     }
+    val gridState = rememberLazyGridState()
+    StayAtTop(gridState, people.isNotEmpty(), things.isNotEmpty())
     LazyVerticalGrid(
+        state = gridState,
         columns = GridCells.Adaptive(150.dp),
         contentPadding = PaddingValues(
             start = 16.dp, end = 16.dp,

@@ -1,5 +1,6 @@
 package app.roll.gallery.ui.photos
 
+import app.roll.gallery.ui.components.StayAtTop
 import app.roll.gallery.ui.components.rememberToday
 import app.roll.gallery.data.day
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -128,6 +129,8 @@ fun MediaGrid(
         if (index >= 0) state.scrollToItem(index)
     }
 
+    // So a first photo of a new day shows, rather than staying out of sight above yesterday's.
+    if (anchorId == null) StayAtTop(state, sections.firstOrNull()?.key)
     /** The index (in [order]) of the photo under [position], or null over a header or gap. */
     fun indexAt(position: Offset): Int? {
         val info = state.layoutInfo

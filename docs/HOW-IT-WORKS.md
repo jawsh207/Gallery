@@ -500,7 +500,8 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 | Drawing and saving collages, and saving made videos | `data/CreationWriter.kt` |
 | Making videos from photos and clips | `data/VideoMaking.kt` |
 | Saving an edited video, and grabbing a frame from one | `data/VideoEditing.kt` |
-| Keeping where a video was filmed in an edited copy | `data/VideoLocation.kt` |
+| Keeping where and when a video was filmed in an edited copy | `data/VideoDetails.kt` |
+| Keeping a grid at its top when something is added there | `ui/components/StayAtTop.kt` |
 | Keeping unsaved photo edits while Gallery is closed in the background | `data/EditDraft.kt` |
 | The Collections tiles and their order | `data/CollectionTiles.kt` |
 | Album name rules and which folders can hold photos | `data/AlbumRules.kt` |
@@ -549,6 +550,6 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 
 ## Tests
 
-The rules that don't need a phone (day and month grouping, header wording, album order, search matching, pick requests, album names and folders, memories, motion photo metadata, the text finder's boxes and reader's characters, the text file's lines, face finding, straightening, grouping and naming, tags, merging, Not them and Not a person, finding a tagged face again, the pet check's choice and crop, the faces and corrections files' lines, description fingerprints and matching, sorting into Things, the word-piece splitter (checked against CLIP's own when the models are built), duplicate fingerprints and grouping, collage layouts, gaps and crops, video trim, speed and crop maths, stacks, animation timing, the Collections tiles' order, Screenshots and Recently added, editing maths and saved-file names, highlights, shadows and Enhance, where locked items go back to, which locking answers got lost, where markup lands after other edits, which photos are animated or HDR, photos that can't be looked at, which searches are names, unsaved edits, the location in an edited video, the
+The rules that don't need a phone (day and month grouping, header wording, album order, search matching, pick requests, album names and folders, memories, motion photo metadata, the text finder's boxes and reader's characters, the text file's lines, face finding, straightening, grouping and naming, tags, merging, Not them and Not a person, finding a tagged face again, the pet check's choice and crop, the faces and corrections files' lines, description fingerprints and matching, sorting into Things, the word-piece splitter (checked against CLIP's own when the models are built), duplicate fingerprints and grouping, collage layouts, gaps and crops, video trim, speed and crop maths, stacks, animation timing, the Collections tiles' order, Screenshots and Recently added, editing maths and saved-file names, highlights, shadows and Enhance, where locked items go back to, which locking answers got lost, where markup lands after other edits, which photos are animated or HDR, photos that can't be looked at, which searches are names, unsaved edits, the location and date in an edited video, the
 drag-to-select range, number and size formatting, camera names, and the widgets' choices of memory and photo) have tests in `app/src/test/`.
 They run before every build.
