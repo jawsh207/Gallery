@@ -62,8 +62,8 @@ private const val HIGHLIGHTER_WIDTH = 0.04f
 private const val TEXT_SIZE = 0.06f
 
 /**
- * The photo with its marks, where a drag draws with [tool] in [color] ([onAdd] gets the
- * finished mark) and, for text, a tap asks what to write there. What's shown is the finished
+ * The photo with its marks, where a drag draws with [tool] in [color] and a tap makes a dot ([onAdd]
+ * gets the finished mark); for text, a tap asks what to write there. What's shown is the finished
  * picture; marks are handed on by their place in the photo itself (see [Mark]).
  */
 @Composable
@@ -107,7 +107,15 @@ fun MarkupView(
             modifier = Modifier
                 .matchParentSize()
                 .pointerInput(frame) {
-                    detectTapGestures { at -> if (currentTool == MarkTool.Text) textAt = toFrame(at) }
+                    detectTapGestures { at ->
+                        val point = toFrame(at)
+                        if (currentTool == MarkTool.Text) {
+                            textAt = point
+                        } else {
+                            // A dot, as on an i.
+                            add(Mark.Stroke(listOf(point.x, point.y), currentColor.toArgb(), widthFor(currentTool), currentTool == MarkTool.Highlighter))
+                        }
+                    }
                 }
                 .pointerInput(frame) {
                     detectDragGestures(

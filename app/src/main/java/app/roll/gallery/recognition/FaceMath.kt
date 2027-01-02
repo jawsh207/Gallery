@@ -159,13 +159,16 @@ data class FaceGroup(val id: String?, val faces: List<FaceRef>)
  * key order, so the result is the same each time) joins the person whose average face it's most
  * like, if at least [threshold] alike, or starts a new person. A face never joins a person listed
  * for it in [notThem] (by face key), nor a person already in the same photo: someone appears
- * once in a photo. Biggest groups first.
+ * once in a photo. [remembered] are fingerprints of people's tagged faces that aren't there now, as
+ * when the photo is in the trash: they still say what someone looks like, so the rest of their
+ * photos stay theirs. Someone with nothing but those isn't returned. Biggest groups first.
  */
 fun groupFaces(
     faces: List<FaceRef>,
     tagged: Map<String, List<FaceRef>>,
     notThem: Map<String, Set<String>>,
     threshold: Float = SAME_PERSON,
+    remembered: Map<String, List<FloatArray>> = emptyMap(),
 ): List<FaceGroup> {
     val ids = ArrayList<String?>()
     val groups = ArrayList<MutableList<FaceRef>>()
@@ -173,15 +176,16 @@ fun groupFaces(
     val sums = ArrayList<FloatArray>()
     val photos = ArrayList<MutableSet<Long>>()
     fun start(id: String?, members: List<FaceRef>) {
-        val sum = FloatArray(members.first().embedding.size)
-        for (m in members) for (i in sum.indices) sum[i] += m.embedding[i]
+        val seen = members.map { it.embedding } + id?.let { remembered[it] }.orEmpty()
+        val sum = FloatArray(seen.first().size)
+        for (one in seen) for (i in sum.indices) sum[i] += one[i]
         ids += id
         groups += members.toMutableList()
         sums += sum
         centres += normalized(sum)
         photos += members.mapTo(HashSet()) { it.photoId }
     }
-    for ((id, members) in tagged.entries.sortedBy { it.key }) if (members.isNotEmpty()) start(id, members)
+    for (id in (tagged.filterValues { it.isNotEmpty() }.keys + remembered.filterValues { it.isNotEmpty() }.keys).sorted()) start(id, tagged[id].orEmpty())
     val taken = tagged.values.flatten().toSet()
     for (face in faces.filter { it !in taken }.sortedWith(compareBy<FaceRef> { it.photoId }.thenBy { it.index })) {
         val refused = notThem[face.key].orEmpty()
@@ -206,7 +210,7 @@ fun groupFaces(
             centres[best] = normalized(sum)
         }
     }
-    return groups.indices.map { FaceGroup(ids[it], groups[it]) }.sortedByDescending { it.faces.size }
+    return groups.indices.filter { groups[it].isNotEmpty() }.map { FaceGroup(ids[it], groups[it]) }.sortedByDescending { it.faces.size }
 }
 
 /** A fingerprint as text for the index file (128 floats, little-endian, base64). */

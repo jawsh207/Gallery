@@ -1,5 +1,7 @@
 package app.roll.gallery.ui.editor
 
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.listSaver
 import app.roll.gallery.ui.components.rememberWithLocation
@@ -100,7 +102,14 @@ fun VideoEditorScreen(viewModel: GalleryViewModel, media: Media, onClose: () -> 
     val end = edits.endMs ?: duration
 
     val player = remember(media.id) {
-        ExoPlayer.Builder(context).setHandleAudioBecomingNoisy(true).build().apply {
+        ExoPlayer.Builder(context)
+            // Takes turns with other apps' sound, or music would play over the video.
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+                /* handleAudioFocus = */ true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .build().apply {
             setMediaItem(MediaItem.fromUri(media.uri))
             prepare()
             playWhenReady = true

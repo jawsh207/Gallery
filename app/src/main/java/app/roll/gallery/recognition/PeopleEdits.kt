@@ -93,6 +93,17 @@ fun ensureId(edits: PeopleEdits, faces: Map<Long, FaceEntry>, person: Person): P
     return edits.copy(tags = edits.tags + anchors.map { FaceTag(it, id) }) to id
 }
 
+/**
+ * [edits] with [person] ([id]) held together by the faces they [kept], if every face that did it has
+ * just been taken out. Without one their name would go with them, as nothing would say who the rest
+ * are.
+ */
+private fun holdTogether(edits: PeopleEdits, faces: Map<Long, FaceEntry>, person: Person, kept: List<String>, id: String): PeopleEdits {
+    if (kept.isEmpty() || edits.tags.any { it.personId == id }) return edits
+    val (held, made) = ensureId(edits, faces, person.copy(id = null, faceKeys = kept))
+    return held.copy(tags = held.tags.map { if (it.personId == made) it.copy(personId = id) else it })
+}
+
 /** How many faces hold an automatically grouped person in place once they're named or corrected. */
 const val ANCHORS = 5
 
@@ -131,10 +142,12 @@ fun untagFaces(edits: PeopleEdits, marks: Collection<FaceMark>): PeopleEdits = e
  * edits and the person's id.
  */
 fun removeFromPerson(edits: PeopleEdits, faces: Map<Long, FaceEntry>, person: Person, photoIds: Set<Long>): Pair<PeopleEdits, String> {
-    val (withId, id) = ensureId(edits, faces, person)
-    val marks = person.faceKeys.filter { it.substringBefore('#').toLongOrNull() in photoIds }.mapNotNull { markOf(faces, it) }.toSet()
+    val (removed, kept) = person.faceKeys.partition { it.substringBefore('#').toLongOrNull() in photoIds }
+    val (withId, id) = ensureId(edits, faces, if (kept.isEmpty()) person else person.copy(faceKeys = kept))
+    val marks = removed.mapNotNull { markOf(faces, it) }.toSet()
     val tags = withId.tags.filterNot { it.face in marks && it.personId == id }
-    return withId.copy(tags = tags, notThem = withId.notThem + marks.map { FaceTag(it, id) }) to id
+    val corrected = withId.copy(tags = tags, notThem = withId.notThem + marks.map { FaceTag(it, id) })
+    return holdTogether(corrected, faces, person, kept, id) to id
 }
 
 /**
@@ -154,9 +167,13 @@ fun moveToPerson(
     val (moved, kept) = person.faceKeys.partition { it.substringBefore('#').toLongOrNull() in photoIds }
     val (withPerson, id) = if (kept.isEmpty()) edits to null else ensureId(edits, faces, person.copy(faceKeys = kept))
     val marks = moved.mapNotNull { markOf(faces, it) }
-    if (target == null) return tagAsNewPerson(withPerson, marks, newName).first to id
-    val (withTarget, targetId) = ensureId(withPerson, faces, target)
-    return tagFaces(withTarget, marks, targetId) to id
+    val done = if (target == null) {
+        tagAsNewPerson(withPerson, marks, newName).first
+    } else {
+        val (withTarget, targetId) = ensureId(withPerson, faces, target)
+        tagFaces(withTarget, marks, targetId)
+    }
+    return (if (id == null) done else holdTogether(done, faces, person, kept, id)) to id
 }
 
 /**

@@ -63,17 +63,20 @@ class MediaStoreSource(private val resolver: ContentResolver) {
                 val w = c.getInt(width)
                 val h = c.getInt(height)
                 val fileName = c.getString(name).orEmpty()
+                // The date inside the photo (which Android reads), else one in its name, else when
+                // the file last changed, which also gives the time if the name has only that day.
+                val inside = c.getLong(taken).takeIf { it > 0 }
+                val named = if (inside == null) dateFromName(fileName, zone) else null
+                val onlyDay = named != null && isOnlyADay(fileName, named, zone)
+                val changed = modifiedSec * 1000
                 all += Media(
                     id = rowId,
                     isVideo = isVideo,
                     mimeType = c.getString(mime) ?: if (isVideo) "video/*" else "image/*",
-                    // The date inside the photo (which Android reads), else one in its name,
-                    // else when the file last changed.
-                    takenAt = c.getLong(taken).takeIf { it > 0 }
-                        ?: dateFromName(fileName, zone)
-                        ?: (modifiedSec * 1000),
+                    takenAt = inside ?: named?.takeUnless { onlyDay && dayOf(it, zone) == dayOf(changed, zone) } ?: changed,
                     modifiedAt = modifiedSec,
                     addedAt = c.getLong(added),
+                    timeKnown = inside != null || (named != null && !onlyDay),
                     width = if (sideways) h else w,
                     height = if (sideways) w else h,
                     durationMs = if (isVideo) c.getLong(duration) else 0,

@@ -70,8 +70,11 @@ fun rememberAlbumTransfer(viewModel: GalleryViewModel, onDone: () -> Unit): (Lis
     val request = rememberRequestLauncher { agreed ->
         val (items, path) = pending ?: return@rememberRequestLauncher
         pending = null
-        if (agreed) viewModel.move(items, path)
-        onDone()
+        // Refused, everything stays as it was, so another album can be picked.
+        if (agreed) {
+            viewModel.move(items, path)
+            onDone()
+        }
     }
     val withLocation = rememberWithLocation(R.string.copy_no_location_title, R.string.copy_no_location_body, R.string.copy_no_location_go)
     return { items, path, copy ->

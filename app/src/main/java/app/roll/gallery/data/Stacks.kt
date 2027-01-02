@@ -11,9 +11,10 @@ const val STACK_GAP_MS = 2_000L
 
 /**
  * Groups [items] (newest first) into [Stack]s: two or more photos in the same folder, each
- * taken within [gapMs] of the one before. Videos never stack. The cover is the shot a burst
- * marks as its cover (a name containing "COVER", as Pixel cameras write), or else the first
- * (newest) one.
+ * taken within [gapMs] of the one before. Videos never stack, nor do photos that don't say what time
+ * they were taken: a day's pictures from a messaging app would all look like one burst. The cover
+ * is the shot a burst marks as its cover (a name containing "COVER", as Pixel cameras write), or
+ * else the first (newest) one.
  */
 fun buildStacks(items: List<Media>, gapMs: Long = STACK_GAP_MS): List<Stack> {
     val stacks = ArrayList<Stack>()
@@ -27,10 +28,11 @@ fun buildStacks(items: List<Media>, gapMs: Long = STACK_GAP_MS): List<Stack> {
     }
     for (item in items) {
         val last = run.lastOrNull()
-        val joins = last != null && !item.isVideo && item.albumId == last.albumId && last.takenAt - item.takenAt in 0..gapMs
+        val canStack = !item.isVideo && item.timeKnown
+        val joins = last != null && canStack && item.albumId == last.albumId && last.takenAt - item.takenAt in 0..gapMs
         if (!joins) {
             close()
-            if (!item.isVideo) run += item
+            if (canStack) run += item
         } else {
             run += item
         }

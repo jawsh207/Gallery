@@ -127,7 +127,14 @@ fun PersonScreen(
     val people by viewModel.people.collectAsStateWithLifecycle()
     val ready by viewModel.peopleReady.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.wantRecognition() }
-    val person = findPerson(people, personKey)
+    // A correction can give them a new key before people have been worked out again, which takes a
+    // while with many photos. Until then they're shown as they were.
+    var before by remember { mutableStateOf<Pair<List<Person>, Person>?>(null) }
+    val person = findPerson(people, personKey) ?: before?.takeIf { (then, _) -> then === people }?.second
+    val changeKey: (String) -> Unit = { key ->
+        if (person != null) before = people to person
+        onKeyChange(key)
+    }
     if (person == null) {
         // Give the grouping a moment (it's worked out in the background) before giving up.
         LaunchedEffect(people, ready) {
@@ -149,7 +156,7 @@ fun PersonScreen(
     val photosById = remember(library.items) { library.items.associateBy { it.id } }
     val actions = listOf(
         BarAction(Icons.Outlined.PersonRemove, stringResource(R.string.person_not_them)) {
-            onKeyChange(viewModel.removeFromPerson(person, selectedIds))
+            changeKey(viewModel.removeFromPerson(person, selectedIds))
             selectedIds = emptySet()
         },
         BarAction(Icons.Outlined.PersonAdd, stringResource(R.string.person_move)) { moving = true },
@@ -205,7 +212,7 @@ fun PersonScreen(
             onConfirm = { name ->
                 naming = false
                 // A named person is known by their id from now on.
-                onKeyChange(viewModel.renamePerson(person, name))
+                changeKey(viewModel.renamePerson(person, name))
             },
             onDismiss = { naming = false },
         )
@@ -219,9 +226,9 @@ fun PersonScreen(
             onPick = { pick ->
                 merging = false
                 when (pick) {
-                    is PersonPick.Existing -> onKeyChange(viewModel.mergePeople(person, pick.person))
+                    is PersonPick.Existing -> changeKey(viewModel.mergePeople(person, pick.person))
                     // "Someone new" here just names them.
-                    is PersonPick.New -> onKeyChange(viewModel.renamePerson(person, pick.name))
+                    is PersonPick.New -> changeKey(viewModel.renamePerson(person, pick.name))
                     else -> {}
                 }
             },
@@ -242,7 +249,7 @@ fun PersonScreen(
                     else -> person.key
                 }
                 selectedIds = emptySet()
-                if (key != null) onKeyChange(key) else onBack()
+                if (key != null) changeKey(key) else onBack()
             },
             onDismiss = { moving = false },
         )

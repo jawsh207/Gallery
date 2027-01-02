@@ -27,4 +27,10 @@ class StacksTest {
         val items = listOf(testMedia(1, t), testMedia(2, t - 300).copy(fileName = "PXL_BURST_COVER.jpg"))
         assertEquals(2L, buildStacks(items)[0].cover.id)
     }
+
+    @Test
+    fun photosWithNoTimeDontStack() {
+        val items = (1L..3L).map { testMedia(it, t).copy(timeKnown = false) }
+        assertEquals(emptyList<Stack>(), buildStacks(items))
+    }
 }

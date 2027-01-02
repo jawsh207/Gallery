@@ -41,8 +41,11 @@ sealed interface SectionLabel {
 /** One group of the grid: a header and the photos under it, newest first. */
 data class Section(val key: String, val label: SectionLabel, val items: List<Media>)
 
-/** The day [media] was taken, in [zone]. */
-fun Media.day(zone: ZoneId): LocalDate = Instant.ofEpochMilli(takenAt).atZone(zone).toLocalDate()
+/** The day [millis] (since 1970) falls on in [zone]. */
+fun dayOf(millis: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+
+/** The day this was taken, in [zone]. */
+fun Media.day(zone: ZoneId): LocalDate = dayOf(takenAt, zone)
 
 /**
  * Works out which day moments fall on in [zone], quickly for a long list in date order: turning

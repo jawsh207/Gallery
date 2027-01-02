@@ -71,4 +71,27 @@ class PeopleEditsTest {
         // With every photo moved, nobody is left to show.
         assertNull(moveToPerson(PeopleEdits(), many, a, a.photoIds, null, "Alice").second)
     }
+
+    /** Six photos of the same person, one face in each. */
+    private val six = (1L..6L).associateWith { FaceEntry(it, 0, listOf(face(alice))) }
+
+    @Test
+    fun aNameStaysWhenTheTaggedPhotosGo() {
+        val edits = PeopleEdits(tags = listOf(FaceTag(FaceMark(1, alice), "p1")), names = mapOf("p1" to "Alice"))
+        assertEquals(listOf("Alice" to 5), buildPeople(six - 1L, edits).map { it.name to it.photoIds.size })
+        // Nobody is left to show once all their photos are gone.
+        assertEquals(emptyList<Person>(), buildPeople(emptyMap(), edits))
+    }
+
+    @Test
+    fun aNameStaysWhenTheTaggedFacesAreTakenOut() {
+        val edits = PeopleEdits(tags = listOf(FaceTag(FaceMark(1, alice), "p1")), names = mapOf("p1" to "Alice"))
+        val person = buildPeople(six, edits).single()
+        val (removed, id) = removeFromPerson(edits, six, person, setOf(1))
+        assertEquals("p1", id)
+        assertEquals((2L..6L).toSet(), buildPeople(six, removed).single { it.name == "Alice" }.photoIds)
+        val (moved, _) = moveToPerson(edits, six, person, setOf(1), null, "Bob")
+        assertEquals((2L..6L).toSet(), buildPeople(six, moved).single { it.name == "Alice" }.photoIds)
+        assertEquals(setOf(1L), buildPeople(six, moved).single { it.name == "Bob" }.photoIds)
+    }
 }

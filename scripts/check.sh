@@ -266,7 +266,11 @@ PY
 for f in faces_index people_edits; do adb push $OUT/$f.tsv $F/$f.tsv > /dev/null; adb shell "chown \$(stat -c %u:%g $F) $F/$f.tsv; restorecon $F/$f.tsv"; done
 launch; sleep 3; tap Collections; sleep 6; shot f-anna; adb shell "content update --uri content://media/external/images/media/$(cat $OUT/gone.txt) --bind is_trashed:i:1"; sleep 6; shot f-anna-one-trashed
 # G. Refusing a move keeps what was selected.
-launch; adb shell input swipe 135 900 135 900 1200; sleep 2; shot g-selected; tap "Add to album"; sleep 3; tap last Garden; sleep 3; shot g-asked; tap matching "^(deny|don.t allow)$"; sleep 3; shot g-refused
+launch; adb shell input swipe 135 1165 135 1165 1200; sleep 2; shot g-selected; tap "Add to album"; sleep 3; tap last Garden; sleep 3; shot g-asked; tap matching "^(deny|don.t allow)$"; sleep 3; shot g-refused
+# H. Another app naming one of Gallery's own files.
+adb shell "mkdir -p $F/locked; cp $C/wa.jpg $F/locked/5.jpg 2>/dev/null; cp $C/nozone.jpg $F/locked/5.jpg; chown -R \$(stat -c %u:%g $F) $F/locked; restorecon -R $F/locked"
+adb shell am start -W -f 0x10008000 -n $PKG/.MainActivity -a android.intent.action.VIEW -t image/jpeg -d file://$F/locked/5.jpg > /dev/null; sleep 6; shot h-private
+adb shell am start -W -f 0x10008000 -n $PKG/.MainActivity -a android.intent.action.VIEW -t "'image/*'" -d content://media/external/images/media/$(mid nozone.jpg) > /dev/null; sleep 6; shot h-shared
 say "sql: $(adb logcat -d | grep -c 'FATAL EXCEPTION')"
 # 7. Tapping the video notification comes back to the same screen.
 say "crashes: $(adb logcat -d -b crash | grep -c "Process: $PKG")"; adb logcat -d -b crash | head -40
