@@ -268,29 +268,16 @@ adb logcat -c
 LID=$(mid LONGSHOT.png); DID=$(mid dark.jpg); VID=$(vid nolen.webm); say "ids $LID $DID $VID"
 say "T6 length Android has: $(q video duration nolen.webm)"
 adb shell settings put secure immersive_mode_confirmations confirmed; adb shell am force-stop $PKG
-# the viewer, zoomed
-scr "viewer|$LID|all|false"; sleep 3; adb shell input tap 540 1000; sleep 2; shot t2-view
-adb shell "input tap 540 1000 & sleep 0.12; input tap 540 1000"; sleep 3; shot t2-zoomed; cp $OUT/$(printf %02d $N)-t2-zoomed.png $OUT/z.png; python3 -c "
-from PIL import Image
-Image.open('$OUT/z.png').convert('RGB').crop((300,1000,780,1900)).save('$OUT/90-crop.png')"
-# crop on the long one
-scr "editor|$LID|false"; sleep 5; shot t1-open
-adb shell uiautomator dump /sdcard/u.xml > /dev/null
-W=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); say "screen $W"
-python3 - "$OUT/$(printf %02d $N)-t1-open.png" <<'PY' > $OUT/box.txt
-import sys
-from PIL import Image
-i=Image.open(sys.argv[1]).convert('L'); w,h=i.size
-xs=[x for x in range(0,w) if sum(i.getpixel((x,y))>200 for y in range(500,1400,20))>20]
-ys=[y for y in range(250,int(h*.75)) if i.getpixel(((xs[0]+xs[-1])//2+3,y))>200] if xs else [0,0]
-print(xs[0] if xs else 0, xs[-1] if xs else 0, ys[0], ys[-1])
-PY
-read X1 X2 Y1 Y2 < $OUT/box.txt; say "T1 photo on screen: $X1..$X2, $Y1..$Y2"
-adb shell input swipe $X2 $Y2 $((X2-3)) $((Y2-250)) 600; sleep 2; shot t1-corner; P=$(adb shell pidof $PKG)
-adb shell input swipe $(( (X1+X2)/2 )) $(( (Y1+Y2)/2 )) $(( (X1+X2)/2 )) $(( (Y1+Y2)/2+120 )) 600; sleep 3; shot t1-moved
-say "T1 running before: $P after: $(adb shell pidof $PKG) crashes $(adb logcat -d -b crash | grep -c "Process: $PKG")"; adb logcat -d -b crash | grep -m3 "Exception\|dragCrop" | while read l; do say "T1 $l"; done
-# what's saved of the long one
-adb shell am force-stop $PKG; scr "editor|$LID|false"; sleep 5; tap Filters; sleep 2; tap Vivid; sleep 2; shot t3-look; tap matching '^save'; sleep 2; tap "Save as copy"; sleep 12; E=$(cam 'LONGSHOT-edited'); adb pull $C/$E $OUT/le.png > /dev/null; say "T3 original 1080x15000, saved copy: $(python3 -c "from PIL import Image; print(Image.open('$OUT/le.png').size)")"
+
+move() { # slow drag by separate touch events: x1 y1 x2 y2
+  adb shell "input motionevent DOWN $1 $2; for k in 1 2 3 4 5 6 7 8 9 10; do input motionevent MOVE \$(( $1 + ($3 - $1) * k / 10 )) \$(( $2 + ($4 - $2) * k / 10 )); done; input motionevent UP $3 $4"; sleep 2; }
+scr "editor|$DID|false"; sleep 5; shot n-open
+adb shell input swipe 930 1500 700 1200 800; sleep 2; shot n-swipe
+move 130 400 300 700; shot n-move
+scr "editor|$LID|false"; sleep 5; shot l-open
+adb shell input swipe 585 1640 585 1300 800; sleep 2; shot l-swipe
+P=$(adb shell pidof $PKG); move 585 1640 585 1300; shot l-move; adb shell input swipe 540 700 540 900 800; sleep 2; move 540 700 540 900; sleep 2; shot l-after
+say "T1 before $P after $(adb shell pidof $PKG) crashes $(adb logcat -d -b crash | grep -c "Process: $PKG")"; adb logcat -d -b crash | grep -m4 "Exception\|Edits\|EditCanvas" | while read l; do say "T1 $l"; done
 say "crashes: $(adb logcat -d -b crash | grep -c "Process: $PKG")"; adb logcat -d -b crash | head -40
 python3 - "$OUT" <<'PY'
 import sys,glob,base64,io
