@@ -78,7 +78,8 @@ fun setVideoDate(fd: FileDescriptor, millis: Long): Boolean {
     fun read(at: Long, count: Int): ByteBuffer? {
         val bytes = ByteBuffer.allocate(count)
         while (bytes.hasRemaining()) if (reading.read(bytes, at + bytes.position()) < 0) return null
-        return bytes.flip()
+        bytes.flip()
+        return bytes
     }
     /** Where the contents of the first box called [name] from [from] to [until] are, or null. */
     fun find(name: String, from: Long, until: Long): LongRange? {
