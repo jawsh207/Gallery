@@ -190,7 +190,8 @@ but the notification is hidden.
 Settings → Text and people shows how many photos have been read, updating as it goes, can turn reading off (which
 deletes the text file) and can let it run without charging. If you've shared only some photos with
 Gallery, it looks at those. The reader knows the Latin
-alphabet: English and most European languages.
+alphabet: English and most European languages. Long
+screenshots are read a section at a time, as shrunk whole their writing would be too small.
 
 **Opening from other apps.** A file manager's "Open with", a messaging app's attachment or
 the camera's thumbnail can open one photo or video in Gallery. It shows in a viewer of its own
@@ -408,8 +409,9 @@ background, showing how far it's got. For each photo it shrinks Android's small 
 file size and (almost) the same fingerprint are then read in full, and ones with exactly the same
 contents are **copies**, wherever they are. Photos taken
 within two minutes of each other with close fingerprints are **similar shots** (bursts and
-retakes). In each group, the suggested keeper is a favorite if there is one, otherwise the one
-with the most pixels, then the biggest file, then the oldest; everything else is ticked. Tap
+retakes), unless the text read in them shows they're different pages, which look alike at a glance. In each group, the suggested keeper is a favorite if there is one, otherwise the one
+with the most pixels, then the biggest file, then the oldest. Of copies, everything else is ticked; similar shots
+aren't ticked until you ask, group by group, with Tick all but best. Tap
 photos to change what's ticked, then move the ticked ones to the trash. When the library changes it
 looks again, and what you ticked or unticked stays as you left it. Fingerprints are kept
 in memory while the app is open, so a second look only reads new or changed photos; nothing is
@@ -517,6 +519,8 @@ dark. Text is set in Google Sans Flex, bundled with the app.
 | Making videos from photos and clips | `data/VideoMaking.kt` |
 | Saving an edited video, and grabbing a frame from one | `data/VideoEditing.kt` |
 | Keeping where and when a video was filmed in an edited copy | `data/VideoDetails.kt` |
+| One-word labels that stay whole at the biggest text sizes | `ui/components/CompactText.kt` |
+| Putting the editors' controls beside the picture on a phone held sideways | `ui/editor/Beside.kt` |
 | Keeping a grid at its top when something is added there | `ui/components/StayAtTop.kt` |
 | Keeping unsaved photo edits while Gallery is closed in the background | `data/EditDraft.kt` |
 | The Collections tiles and their order | `data/CollectionTiles.kt` |

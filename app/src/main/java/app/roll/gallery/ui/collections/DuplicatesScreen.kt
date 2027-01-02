@@ -1,5 +1,8 @@
 package app.roll.gallery.ui.collections
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.TextButton
+import app.roll.gallery.data.tickedForTrash
 import androidx.compose.runtime.saveable.rememberSaveable
 import app.roll.gallery.data.stillThere
 import androidx.compose.foundation.background
@@ -62,7 +65,8 @@ import coil3.compose.AsyncImage
 /**
  * The duplicate finder: copies of the same photo, and near-identical shots taken moments apart.
  * It looks through every photo in the background (showing how far it's got), then lists each
- * group with every photo but the suggested keeper ticked. Tap a photo to tick or untick it;
+ * group. Every exact copy but the suggested keeper is ticked; similar shots are only once asked for,
+ * group by group. Tap a photo to tick or untick it;
  * the button moves everything ticked to the trash, where it can still be restored for 30 days.
  */
 @Composable
@@ -77,7 +81,7 @@ fun DuplicatesScreen(viewModel: GalleryViewModel, library: Library, onBack: () -
     // library) works out the rest afresh but must never tick a photo someone chose to keep.
     var chosen by rememberSaveable { mutableStateOf(emptyMap<Long, Boolean>()) }
     val marked = remember(groups, chosen) {
-        groups.orEmpty().flatMap { g -> g.items.filter { chosen[it.id] ?: (it.id != g.keep.id) } }.map { it.id }.toSet()
+        tickedForTrash(groups.orEmpty(), chosen)
     }
     val markedItems = groups.orEmpty().flatMap { it.items }.filter { it.id in marked }
     val trash = rememberTrash(viewModel)
@@ -137,23 +141,31 @@ fun DuplicatesScreen(viewModel: GalleryViewModel, library: Library, onBack: () -
                     )
                 }
                 items(groups, key = { g -> g.items.joinToString(",") { it.id.toString() } }) { group ->
-                    GroupRow(group, marked) { id -> chosen = chosen + (id to (id !in marked)) }
+                    GroupRow(
+                        group, marked,
+                        onToggle = { id -> chosen = chosen + (id to (id !in marked)) },
+                        onTickRest = { chosen = chosen + group.items.associate { it.id to (it.id != group.keep.id) } },
+                    )
                 }
             }
         }
     }
 }
 
-/** One group: what kind it is and when, then its photos side by side. */
+/** One group: what kind it is and when, with a button to tick all but the best while none are, then its photos side by side. */
 @Composable
-private fun GroupRow(group: DuplicateGroup, marked: Set<Long>, onToggle: (Long) -> Unit) {
+private fun GroupRow(group: DuplicateGroup, marked: Set<Long>, onToggle: (Long) -> Unit, onTickRest: () -> Unit) {
+    val untouched = group.items.none { it.id in marked }
     val (date, _) = takenAtText(group.items.first().takenAt, currentLocale())
     Column {
-        Text(
-            stringResource(if (group.kind == DuplicateKind.Exact) R.string.duplicates_exact else R.string.duplicates_similar) + " · " + date,
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
+        Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(if (group.kind == DuplicateKind.Exact) R.string.duplicates_exact else R.string.duplicates_similar) + " · " + date,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+            )
+            if (untouched) TextButton(onClick = onTickRest) { Text(stringResource(R.string.duplicates_tick_rest)) }
+        }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(group.items, key = { it.id }) { media ->
                 val isMarked = media.id in marked
@@ -180,14 +192,14 @@ private fun GroupRow(group: DuplicateGroup, marked: Set<Long>, onToggle: (Long) 
                                 .padding(6.dp)
                                 .background(MaterialTheme.colorScheme.onPrimary, CircleShape),
                         )
-                    } else {
+                    } else if (!untouched || media.id == group.keep.id) {
                         Surface(
                             color = MaterialTheme.colorScheme.primaryContainer,
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
                         ) {
                             Text(
-                                stringResource(R.string.duplicates_keep),
+                                stringResource(if (untouched) R.string.duplicates_best else R.string.duplicates_keep),
                                 style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )

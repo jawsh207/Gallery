@@ -971,7 +971,12 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
                 if (hash != null) hashes[photo.id] = hash
                 if (index % 25 == 0) _duplicates.value = DuplicateScan(index, photos.size, _duplicates.value?.groups)
             }
-            _duplicates.value = DuplicateScan(photos.size, photos.size, findDuplicates(photos, hashes) { checksum(it) { ensureActive() } })
+            // Read from storage only if some look alike.
+            val text by lazy { textIndex.load() }
+            _duplicates.value = DuplicateScan(
+                photos.size, photos.size,
+                findDuplicates(photos, hashes, text = { text[it.id]?.text }) { checksum(it) { ensureActive() } },
+            )
         }
     }
 

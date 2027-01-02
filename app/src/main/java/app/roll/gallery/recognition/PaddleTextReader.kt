@@ -18,6 +18,7 @@ import kotlin.math.roundToInt
  * For a photo: a quick look at a small copy first rules out photos with no text; then the finder
  * marks where text is, [findTextBoxes] turns that into boxes, each box
  * is cut out of the photo and read, and [decodeCharacters] turns the reader's scores into text.
+ * A long screenshot is gone through a section at a time (see [textSections]).
  * Both models expect colours in blue-green-red order, as PaddleOCR feeds them.
  */
 class PaddleTextReader(context: Context, threads: Int) : TextReader {
@@ -28,7 +29,18 @@ class PaddleTextReader(context: Context, threads: Int) : TextReader {
     private val reader = readerModel.session
     private val characters = readerCharacters(context.assets.open("ocr/rec_dict.txt").use { it.readBytes().decodeToString() })
 
-    override fun read(bitmap: Bitmap): String {
+    override fun read(bitmap: Bitmap): String = textSections(bitmap.width, bitmap.height).mapNotNull { section ->
+        val part = Bitmap.createBitmap(bitmap, 0, section.top, bitmap.width, section.bottom - section.top)
+        try {
+            readPart(part) { middle -> section.top + middle in section.from..<section.until }.ifEmpty { null }
+        } finally {
+            // The whole of a picture comes back as the picture itself, which others use.
+            if (part !== bitmap) part.recycle()
+        }
+    }.joinToString("\n")
+
+    /** The text in [bitmap], of the lines whose [mine] says so from how far down their middle is. */
+    private fun readPart(bitmap: Bitmap, mine: (Float) -> Boolean): String {
         // Most photos have no text. A quick look at a small copy rules those out cheaply; only
         // if it sees something like text is the photo looked at properly.
         val (pw, ph) = finderInputSize(bitmap.width, bitmap.height, PROBE_SIDE)
@@ -49,7 +61,7 @@ class PaddleTextReader(context: Context, threads: Int) : TextReader {
             val top = (box.top * sy).roundToInt().coerceIn(0, bitmap.height - 1)
             val width = (box.width * sx).roundToInt().coerceIn(1, bitmap.width - left)
             val height = (box.height * sy).roundToInt().coerceIn(1, bitmap.height - top)
-            if (height < MIN_TEXT_HEIGHT) continue
+            if (height < MIN_TEXT_HEIGHT || !mine(top + height / 2f)) continue
             var crop = Bitmap.createBitmap(bitmap, left, top, width, height)
             // Tall, narrow boxes are usually sideways text; turn them to read along the line.
             if (height >= width * 1.5f) {

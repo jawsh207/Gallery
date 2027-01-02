@@ -1,5 +1,7 @@
 package app.roll.gallery.image
 
+import android.graphics.ImageDecoder
+import app.roll.gallery.data.isLong
 import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.media.ThumbnailUtils
@@ -23,11 +25,12 @@ import coil3.size.pxOrElse
  * without a video decoder. [modifiedAt] is part of the cache key, so an edited file gets a
  * new thumbnail. Files in the Locked folder aren't in Android's catalogue, so for those
  * ([uri] is a file address) the thumbnail is made from the file, which is where [isVideo] matters.
+ * So it is for [long] pictures: Android's own thumbnail of one is a few pixels wide.
  */
-data class Thumbnail(val uri: Uri, val modifiedAt: Long, val isVideo: Boolean = false, val sizeBytes: Long = 0)
+data class Thumbnail(val uri: Uri, val modifiedAt: Long, val isVideo: Boolean = false, val sizeBytes: Long = 0, val long: Boolean = false)
 
 /** The grid thumbnail for this item. */
-fun Media.thumbnail(): Thumbnail = Thumbnail(uri, modifiedAt, isVideo, sizeBytes)
+fun Media.thumbnail(): Thumbnail = Thumbnail(uri, modifiedAt, isVideo, sizeBytes, long = !isVideo && isLong(width, height))
 
 /**
  * The thumbnail size to ask for: the next of 256, 512 or 1024 pixels up from what's being
@@ -55,13 +58,32 @@ class ThumbnailFetcher(
     override suspend fun fetch(): FetchResult {
         val side = thumbnailBucket(options.longestSide())
         val size = AndroidSize(side, side)
-        val bitmap = if (data.uri.scheme == ContentResolver.SCHEME_FILE) {
+        val bitmap = (if (data.long) runCatching { longPicture(side) }.getOrNull() else null) ?: if (data.uri.scheme == ContentResolver.SCHEME_FILE) {
             val file = File(requireNotNull(data.uri.path))
             if (data.isVideo) ThumbnailUtils.createVideoThumbnail(file, size, null) else ThumbnailUtils.createImageThumbnail(file, size, null)
         } else {
             resolver.loadThumbnail(data.uri, size, null)
         }
         return ImageFetchResult(image = bitmap.asImage(), isSampled = true, dataSource = DataSource.DISK)
+    }
+
+    /** The whole of a long picture with its shorter side [side] pixels, if that doesn't make it longer than can be drawn. */
+    private fun longPicture(side: Int): Bitmap {
+        val source = if (data.uri.scheme == ContentResolver.SCHEME_FILE) {
+            ImageDecoder.createSource(File(requireNotNull(data.uri.path)))
+        } else {
+            ImageDecoder.createSource(resolver, data.uri)
+        }
+        return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            val (w, h) = info.size.width to info.size.height
+            val scale = minOf(1f, side.toFloat() / minOf(w, h), LONGEST.toFloat() / maxOf(w, h))
+            decoder.setTargetSize((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1))
+        }
+    }
+
+    private companion object {
+        /** The longest picture every phone can draw in one piece, in pixels. */
+        const val LONGEST = 4096
     }
 
     /** Hands Coil a [ThumbnailFetcher] for each [Thumbnail] it's asked to draw. */

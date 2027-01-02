@@ -92,8 +92,11 @@ fun MediaThumb(
         )
         if (media.isVideo) {
             Row(Modifier.align(Alignment.TopEnd).padding(6.dp + inset), verticalAlignment = Alignment.CenterVertically) {
-                Text(formatDuration(media.durationMs), style = shadow)
-                Spacer(Modifier.width(4.dp))
+                // Left out for one that doesn't say how long it is.
+                if (media.durationMs > 0) {
+                    Text(formatDuration(media.durationMs), style = shadow)
+                    Spacer(Modifier.width(4.dp))
+                }
                 Icon(Icons.Rounded.PlayCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
             }
         }

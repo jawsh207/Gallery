@@ -1,5 +1,7 @@
 package app.roll.gallery.recognition
 
+import app.roll.gallery.data.isLong
+import app.roll.gallery.data.readScale
 import android.util.Log
 import androidx.work.await
 import app.roll.gallery.data.AppSettings
@@ -83,7 +85,9 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
         val faceIndex = FaceIndex(context)
         val descriptionIndex = DescriptionIndex(context)
         val failures = ScanFailures(context).apply { keepOnly { it in ids } }
-        val knownText = if (readText) textIndex.load() else emptyMap()
+        // Long screenshots were once read too small to find anything in, so those are read again.
+        val long = photos.filter { it.height > it.width && isLong(it.width, it.height) }.mapTo(HashSet()) { it.id }
+        val knownText = if (readText) textIndex.dropOnce(textIndex.load(), long) else emptyMap()
         val knownFaces = if (findFaces) faceIndex.load() else emptyMap()
         val knownDescriptions = if (describe) descriptionIndex.load() else emptyMap()
         // Tidy up: forget photos that are gone and drop repeated lines. With only some photos
@@ -211,7 +215,7 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
                                 // Text and faces need the photo at a good size; a description
                                 // only needs 224 pixels, and a photo loaded that small is
                                 // much quicker (the decoder skips most of the detail).
-                                renderer.decode(photo, if (needsText(photo) || needsFaces(photo)) MAX_SIDE else DESCRIBE_SIDE)
+                                if (needsText(photo) || needsFaces(photo)) renderer.decodeToRead(photo, MAX_SIDE) else renderer.decode(photo, DESCRIBE_SIDE)
                             }.getOrNull()
                         }
                         val shared = SharedBitmap(bitmap, wanted.size) { finished.incrementAndGet() }
@@ -308,7 +312,7 @@ class RecognitionWorker(context: Context, params: WorkerParameters) : CoroutineW
         // Big enough for TinyCLIP's 224-pixel square from most photos' shorter side.
         private const val DESCRIBE_SIDE = 448
         // Photos are looked at no bigger than this on their longer side: plenty for text and
-        // faces, quick to decode.
+        // faces, quick to decode. Long screenshots are bigger (see [readScale]).
         private const val MAX_SIDE = 1280
 
         /** The names the work is scheduled under; screens watch them for progress. */

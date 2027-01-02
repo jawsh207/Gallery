@@ -163,3 +163,34 @@ fun decodeCharacters(scores: FloatArray, steps: Int, classes: Int, characters: L
  */
 fun readerCharacters(dictionary: String): List<String> =
     dictionary.split('\n').map { it.trimEnd('\r') }.filter { it.isNotEmpty() } + " "
+
+/**
+ * One part of a long picture to look for text in, from [top] to [bottom]. Parts overlap, so that a
+ * line cut by the edge of one is whole in the next; each only keeps the lines whose middle is
+ * between [from] and [until], and every line belongs to just one.
+ */
+data class TextSection(val top: Int, val bottom: Int, val from: Float, val until: Float)
+
+/**
+ * The parts a [width] × [height] picture is looked at in: all of it at once, unless it's more than
+ * three times as tall as it's wide, as a scrolling screenshot is. Shrunk whole to what the finder
+ * takes, its writing would be a pixel or two high.
+ */
+fun textSections(width: Int, height: Int): List<TextSection> {
+    if (height <= width * 3) return listOf(TextSection(0, height, 0f, height.toFloat()))
+    val length = width * 4 / 3
+    val overlap = width / 6
+    val sections = ArrayList<TextSection>()
+    var top = 0
+    while (true) {
+        val last = top + length >= height
+        val bottom = if (last) height else top + length
+        sections += TextSection(
+            top, bottom,
+            from = if (top == 0) 0f else top + overlap / 2f,
+            until = if (last) height.toFloat() else bottom - overlap / 2f,
+        )
+        if (last) return sections
+        top = bottom - overlap
+    }
+}

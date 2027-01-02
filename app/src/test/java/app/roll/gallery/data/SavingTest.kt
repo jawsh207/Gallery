@@ -62,4 +62,15 @@ class SavingTest {
         // Shrunk to a set longer side when that's what's asked for.
         assertEquals(1280f, fitScale(1080, 15_000, 1280, longest = 1280) * 15_000, 2f)
     }
+
+    @Test
+    fun longScreenshotsAreBigEnoughToRead() {
+        assertEquals(720f, readScale(1080, 15_000, 1280) * 1080, 1f)
+        assertEquals(1280f, readScale(4000, 3000, 1280) * 4000, 1f)
+        // A panorama's writing, if any, runs along it, so it isn't read in pieces.
+        assertEquals(1280f, readScale(15_000, 1080, 1280) * 15_000, 1f)
+        assertTrue(isLong(1080, 3300))
+        assertFalse(isLong(1080, 2400))
+        assertFalse(isLong(0, 0))
+    }
 }

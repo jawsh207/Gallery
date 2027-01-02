@@ -52,6 +52,19 @@ class TextIndex(context: Context) {
         temp.renameTo(file)
     }
 
+    /**
+     * [known] (what [load] gave) without the photos [ids], which are then read again. Only the first
+     * time it's asked; after that [known] as it is.
+     */
+    fun dropOnce(known: Map<Long, IndexEntry>, ids: Set<Long>): Map<Long, IndexEntry> {
+        val done = File(file.parentFile, "text_index_long_read")
+        if (done.exists()) return known
+        val left = known.filterKeys { it !in ids }
+        if (left.size < known.size) rewrite(left.values)
+        done.writeText("")
+        return left
+    }
+
     /** Deletes everything read, for when reading text is turned off. */
     fun clear() {
         file.delete()

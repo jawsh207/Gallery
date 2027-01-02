@@ -44,11 +44,17 @@ fun hashDistance(a: Long, b: Long): Int = java.lang.Long.bitCount(a xor b)
  * photos without one are skipped). Copies of one file (the same size in bytes, almost the
  * same hash, and the same contents going by [checksum], which is null for a file that can't be
  * read) are [DuplicateKind.Exact], wherever and whenever they are. Otherwise, photos taken
- * within [SIMILAR_WINDOW_MILLIS] of each other with close hashes are [DuplicateKind.Similar].
+ * within [SIMILAR_WINDOW_MILLIS] of each other with close hashes are [DuplicateKind.Similar], unless
+ * the [text] read in them (null if none has been) says they're different pages: see [differentWriting].
  * Each photo is in at most one group, exact ones first. [checksum]
  * reads the whole file, so it's only asked about photos that already match on size and hash.
  */
-fun findDuplicates(items: List<Media>, hashes: Map<Long, Long>, checksum: (Media) -> String?): List<DuplicateGroup> {
+fun findDuplicates(
+    items: List<Media>,
+    hashes: Map<Long, Long>,
+    text: (Media) -> String? = { null },
+    checksum: (Media) -> String?,
+): List<DuplicateGroup> {
     val photos = items.filter { !it.isVideo && it.id in hashes }
     val used = HashSet<Long>()
     val groups = ArrayList<DuplicateGroup>()
@@ -72,7 +78,11 @@ fun findDuplicates(items: List<Media>, hashes: Map<Long, Long>, checksum: (Media
     for (i in rest.indices) {
         var j = i + 1
         while (j < rest.size && rest[j].takenAt - rest[i].takenAt <= SIMILAR_WINDOW_MILLIS) {
-            if (hashDistance(hashes.getValue(rest[i].id), hashes.getValue(rest[j].id)) <= SIMILAR_DISTANCE) linked += i to j
+            if (hashDistance(hashes.getValue(rest[i].id), hashes.getValue(rest[j].id)) <= SIMILAR_DISTANCE &&
+                !differentWriting(text(rest[i]), text(rest[j]))
+            ) {
+                linked += i to j
+            }
             j++
         }
     }
@@ -83,6 +93,33 @@ fun findDuplicates(items: List<Media>, hashes: Map<Long, Long>, checksum: (Media
     }
     return groups.sortedByDescending { group -> group.items.maxOf { it.takenAt } }
 }
+
+/**
+ * Whether the text read in two photos, [a] and [b], shows they're of different things: pages
+ * photographed one after another look the same at a glance, however finely they're compared, and
+ * only their words tell them apart. Both need a fair amount of text, and reading the same page twice
+ * gives nearly the same words but never exactly, so less than half in common is what counts.
+ */
+fun differentWriting(a: String?, b: String?): Boolean {
+    fun words(text: String?) = text.orEmpty().lowercase().split(NOT_IN_WORDS).filterTo(HashSet()) { it.length >= 3 }
+    val one = words(a)
+    val other = words(b)
+    val fewer = minOf(one.size, other.size)
+    return fewer >= ENOUGH_WORDS && one.count { it in other } < fewer / 2f
+}
+
+private val NOT_IN_WORDS = Regex("[^\\p{L}\\p{N}]+")
+
+/** How many different words a photo needs before they're gone by. */
+private const val ENOUGH_WORDS = 8
+
+/**
+ * The photos in [groups] ticked for the trash: what was changed by hand ([chosen], by id), and
+ * otherwise every exact copy but the one to keep. Similar shots aren't ticked unless asked for, as
+ * only the person who took them can say they're the same.
+ */
+fun tickedForTrash(groups: List<DuplicateGroup>, chosen: Map<Long, Boolean>): Set<Long> =
+    groups.flatMap { g -> g.items.filter { chosen[it.id] ?: (g.kind == DuplicateKind.Exact && it.id != g.keep.id) } }.mapTo(HashSet()) { it.id }
 
 /**
  * [groups] as they are once only the photos in [ids] are left: what's shown while they're worked
