@@ -59,10 +59,18 @@ suspend fun makeVideo(
         shape.width, shape.height,
         if (fill) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT,
     )
+    // A clip that doesn't say how long it is can't be joined to others, or have silence made for it,
+    // so it's given the length worked out for it, and a moment more for its last picture to show.
+    val lengths = withContext(Dispatchers.IO) {
+        shots.map { it.media }.distinct().filter { it.isVideo && it.durationMs <= 0 }.associate { it.id to videoLength(context, it) }
+    }
     val items = shots.map { shot ->
         val media = shot.media
         val item = if (media.isVideo) {
-            MediaItem.fromUri(media.uri)
+            val length = lengths[media.id] ?: 0
+            MediaItem.Builder().setUri(media.uri)
+                .apply { if (length > 0) setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setEndPositionMs(length + 1000 / FRAME_RATE).build()) }
+                .build()
         } else {
             MediaItem.Builder().setUri(media.uri).setImageDurationMs(shot.photoMs).build()
         }
