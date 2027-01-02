@@ -107,7 +107,7 @@ class EditBackups(private val context: Context) {
         val target = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values) ?: return false
         return runCatching {
             resolver.writeFile(target, backup)
-            resolver.publish(target, taken)
+            context.publish(target, taken)
         }.onFailure { resolver.delete(target, null, null) }.isSuccess
     }
 

@@ -1,5 +1,9 @@
 package app.roll.gallery.data
 
+import java.io.FileDescriptor
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.nio.ByteBuffer
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import java.io.ByteArrayOutputStream
@@ -10,8 +14,9 @@ import java.io.RandomAccessFile
 
 /**
  * Keeping where and when a video was filmed in an edited copy of it: the encoder writes a new file
- * that doesn't say where, and says it was filmed just now. An MP4 is a row of boxes, each its length, a four-letter name and its contents; the
- * one called "moov" describes the video, and the location goes in a "udta" box inside it.
+ * that doesn't say where, and says it was filmed just now. An MP4 is a row of boxes, each its
+ * length, a four-letter name and its contents. The one called "moov" describes the video: the date
+ * is in a "mvhd" box inside it, and the location goes in a "udta" box there.
  */
 
 /** Where [media] was filmed, as videos write it ("+40.7128-074.0060/"), or null if it doesn't say or Gallery may not read it. */
@@ -58,30 +63,57 @@ fun addVideoLocation(file: File, location: String): Boolean = RandomAccessFile(f
     }
 }
 
+/** Writes when it was filmed, [millis] since 1970, into the MP4 [file]; see the other one. */
+fun setVideoDate(file: File, millis: Long): Boolean = RandomAccessFile(file, "rw").use { setVideoDate(it.fd, millis) }
+
 /**
- * Writes when it was filmed, [millis] since 1970, into the MP4 [file], in the place its encoder put
- * the time it was made. Android goes by that rather than by what Gallery tells it, and would move
- * an edited copy to today. Returns whether it did.
+ * Writes when it was filmed, [millis] since 1970, into the MP4 open to read and write at [fd],
+ * in the place for the time it was made. Android goes by that, and would otherwise take an edited
+ * copy for one made today. Only those few bytes change, so nothing else in the video is at risk.
+ * Returns whether it did; not every kind of video has such a place.
  */
-fun setVideoDate(file: File, millis: Long): Boolean = RandomAccessFile(file, "rw").use { f ->
-    val (start, length) = findMoov(f) ?: return false
-    val seconds = millis / 1000 + FROM_1904
-    var at = start + 8
-    while (at + 8 <= start + length) {
-        f.seek(at)
-        val size = f.readInt().toLong() and 0xFFFFFFFFL
-        val name = ByteArray(4).also(f::readFully).toString(Charsets.ISO_8859_1)
-        if (size < 8) return false
-        if (name == "mvhd") {
-            // Its version says how long its numbers are; then come when it was made and changed.
-            val version = f.readInt() ushr 24
-            if (version == 0 && seconds !in 0..0xFFFFFFFFL || version > 1) return false
-            repeat(2) { if (version == 0) f.writeInt(seconds.toInt()) else f.writeLong(seconds) }
-            return true
-        }
-        at += size
+fun setVideoDate(fd: FileDescriptor, millis: Long): Boolean {
+    // Not closed here: whoever opened the file does that.
+    val reading = FileInputStream(fd).channel
+    fun read(at: Long, count: Int): ByteBuffer? {
+        val bytes = ByteBuffer.allocate(count)
+        while (bytes.hasRemaining()) if (reading.read(bytes, at + bytes.position()) < 0) return null
+        return bytes.flip()
     }
-    false
+    /** Where the contents of the first box called [name] from [from] to [until] are, or null. */
+    fun find(name: String, from: Long, until: Long): LongRange? {
+        var at = from
+        while (at + 8 <= until) {
+            val head = read(at, 8) ?: return null
+            val short = head.int.toLong() and 0xFFFFFFFFL
+            val called = ByteArray(4).also(head::get).toString(Charsets.ISO_8859_1)
+            val length = when (short) {
+                0L -> until - at
+                1L -> read(at + 8, 8)?.long ?: return null
+                else -> short
+            }
+            val start = if (short == 1L) 16 else 8
+            if (length < start || length > until - at) return null
+            if (called == name) return at + start until at + length
+            at += length
+        }
+        return null
+    }
+    val moov = find("moov", 0, reading.size()) ?: return false
+    val header = find("mvhd", moov.first, moov.last + 1) ?: return false
+    val seconds = millis / 1000 + FROM_1904
+    // Its version says how long its numbers are; then come when it was made and when it changed.
+    val times = when ((read(header.first, 4) ?: return false).int ushr 24) {
+        0 -> if (seconds in 0..0xFFFFFFFFL) ByteBuffer.allocate(8).putInt(seconds.toInt()).putInt(seconds.toInt()) else return false
+        1 -> ByteBuffer.allocate(16).putLong(seconds).putLong(seconds)
+        else -> return false
+    }
+    if (header.last - header.first < 4 + times.capacity()) return false
+    times.flip()
+    val writing = FileOutputStream(fd).channel
+    while (times.hasRemaining()) writing.write(times, header.first + 4 + times.position())
+    fd.sync()
+    return true
 }
 
 /** Where the "moov" box of [f] starts and how long it is, or null if there isn't a plain one. */

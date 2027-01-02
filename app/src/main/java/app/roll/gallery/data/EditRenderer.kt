@@ -147,8 +147,7 @@ class EditRenderer(private val context: Context) {
             ?: error("insert refused")
         try {
             resolver.writeFile(target, finished)
-            // Sets the date again too, or a photo with none inside it would jump to today.
-            resolver.publish(target, media.takenAt)
+            context.publish(target, media.takenAt)
         } catch (e: Exception) {
             resolver.delete(target, null, null)
             throw e

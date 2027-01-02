@@ -370,8 +370,10 @@ them back out.
 **Editing the date.** "Edit date & time" in the viewer's menu picks a new date, then a new time,
 then asks Android for permission to change the file (unless Media management is on). For JPEG,
 PNG and WebP photos the new date is written into the photo itself (on a copy that then replaces
-it, with the original kept safe meanwhile, as for edits), so it travels with the file;
-for other photos and videos only Android's media store is changed.
+it, with the original kept safe meanwhile, as for edits), so it travels with the file.
+In an MP4 or similar video, the few bytes that say when it was filmed are changed where they are.
+Other kinds, such as GIFs, have no place for a date that Gallery can write, and Android ignores one
+it's only told, so the menu doesn't offer it for them.
 
 **Making albums, moving and copying.** "Add to album" (for a selection, or from the viewer's
 menu) opens a list of albums with a Move or Copy switch. Moving shifts the files into that
@@ -382,7 +384,7 @@ a messaging app's folder, are greyed out. Before moving files Gallery didn't mak
 asks you to allow it (not if Media management is on). "New album" on the Collections tab asks
 for a name, then for its photos, then whether to move or copy them; the album is a new folder
 in Pictures. An album is a folder, so it only exists once something is in it. A message at the
-bottom says how many items were moved or copied, or how many couldn't be. Copies keep where the
+bottom says how many items were moved or copied, or how many couldn't be. Copies keep when and where the
 photos were taken; if Gallery isn't allowed to read that, it asks, and checks with you before
 copying without it.
 

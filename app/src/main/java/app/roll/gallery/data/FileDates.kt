@@ -1,9 +1,10 @@
 package app.roll.gallery.data
 
+import android.os.Bundle
+import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import android.content.Context
-import android.content.ContentResolver
 import android.content.ContentValues
 import android.net.Uri
 import android.provider.MediaStore.MediaColumns
@@ -51,14 +52,24 @@ fun dateFromName(name: String, zone: ZoneId, now: Long = System.currentTimeMilli
 }
 
 /**
- * Makes a file Gallery just wrote ([target], inserted as pending) visible to other apps, then
- * sets when it was taken to [takenAt] again. Android looks the finished file over when it stops
- * being pending and, finding no date inside it, would otherwise date it to now, so a photo
- * moved out of the Locked folder or copied to an album would jump to Today.
+ * Makes a file Gallery just wrote ([target], inserted as pending) visible to other apps, from
+ * [takenAt]. Android goes by the date inside a file and ignores one it's only told, so for a file
+ * with none (a GIF, a saved picture) what counts is when the file itself last changed (see
+ * [MediaStoreSource.load]). That's set here: otherwise a photo moved out of the Locked folder or
+ * copied to an album would jump to Today.
  */
-fun ContentResolver.publish(target: Uri, takenAt: Long) {
-    update(target, ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null, null)
-    runCatching { update(target, ContentValues().apply { put(MediaColumns.DATE_TAKEN, takenAt) }, null, null) }
+fun Context.publish(target: Uri, takenAt: Long) {
+    // Before it's made visible, as that's when Android looks it over.
+    runCatching { fileAt(target)?.setLastModified(takenAt) }
+    contentResolver.update(target, ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null, null)
+}
+
+/** The file behind [uri], one of Gallery's own, even while it's pending. */
+private fun Context.fileAt(uri: Uri): File? {
+    val args = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE) }
+    return contentResolver.query(uri, arrayOf(MediaColumns.DATA), args, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0)?.let(::File) else null
+    }
 }
 
 /**
@@ -74,43 +85,42 @@ fun exifDateTime(millis: Long, zone: ZoneId): Pair<String, String> {
     return date to offset
 }
 
+/** The kinds of photo Gallery can write a date into. */
+private val DATED_PHOTOS = setOf("image/jpeg", "image/png", "image/webp")
+
+/** The kinds of video with a place for when they were filmed: MP4 and the formats built like it. */
+private val DATED_VIDEOS = setOf("video/mp4", "video/quicktime", "video/3gpp", "video/3gpp2", "video/x-m4v")
+
+/** Whether Gallery can change the date inside a file of [mimeType] (see [setTakenAt]). */
+fun canSetDate(mimeType: String): Boolean = mimeType in DATED_PHOTOS || mimeType in DATED_VIDEOS
+
 /**
- * Changes when [media] was taken to [millis]: written into the photo's own date fields where
- * its format allows (JPEG, PNG and WebP), so it moves with the file, and into the media store
- * for every kind. Needs write access to the file (a write request, or Media management).
- * Writing the date rewrites the whole photo, so it's done on a copy that then replaces the
- * original safely (see [EditBackups]), and only when Android gives Gallery all of it: otherwise
- * the location would be lost. Returns true if the new date was taken. When the photo could have
- * held it but couldn't be rewritten (a full phone, say), that's a failure: the media store alone
- * would go back to the old date the next time Android looks the photo over.
+ * Changes when [media] was taken to [millis], inside the file, which is what Android goes by: a
+ * date it's only told is ignored. So it works only for the kinds in [canSetDate]. Needs write access to the file (a write request, or Media
+ * management). In a video a few bytes are changed where they are (see [setVideoDate]). In a photo
+ * it means rewriting all of it, so it's done on a copy that then replaces the original safely (see
+ * [EditBackups]), and only when Android gives Gallery all of it: otherwise the location would be
+ * lost. Returns whether the date was changed.
  */
 fun Context.setTakenAt(media: Media, millis: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean {
-    if (!media.isVideo && media.mimeType in setOf("image/jpeg", "image/png", "image/webp")) {
-        if (wholeUri(media) == null) return false
-        val copy = File(File(cacheDir, "saving").apply { mkdirs() }, "date-${System.nanoTime()}")
-        try {
-            val ready = runCatching {
-                openOriginal(media).use { input -> copy.writeSynced { input.copyTo(it) } }
-                // Writing the date takes another copy while it's done, and the original is kept
-                // aside while it's replaced. Without the room, it mustn't pass for a photo that
-                // can't hold a date.
-                check(cacheDir.usableSpace > copy.length() * 3) { "not enough room" }
-            }.isSuccess
-            if (!ready) return false
-            // If this photo can't hold a date, the media store still takes it below.
-            val dated = runCatching {
-                val size = copy.inputStream().use { pictureSize(it) }
-                writeDate(copy, millis, zone)
-                check(copy.inputStream().use { pictureSize(it) } == size) { "the photo doesn't read back" }
-            }.isSuccess
-            if (dated && runCatching { EditBackups(this).replace(media, copy) }.isFailure) return false
-        } finally {
-            copy.delete()
-        }
+    if (media.isVideo) {
+        return runCatching {
+            requireNotNull(contentResolver.openFileDescriptor(media.uri, "rw")).use { setVideoDate(it.fileDescriptor, millis) }
+        }.getOrDefault(false)
     }
-    return runCatching {
-        contentResolver.update(media.uri, ContentValues().apply { put(MediaColumns.DATE_TAKEN, millis) }, null, null) == 1
-    }.getOrDefault(false)
+    if (media.mimeType !in DATED_PHOTOS || wholeUri(media) == null) return false
+    val copy = File(File(cacheDir, "saving").apply { mkdirs() }, "date-${System.nanoTime()}")
+    return try {
+        runCatching {
+            openOriginal(media).use { input -> copy.writeSynced { input.copyTo(it) } }
+            val size = copy.inputStream().use { pictureSize(it) }
+            writeDate(copy, millis, zone)
+            check(copy.inputStream().use { pictureSize(it) } == size) { "the photo doesn't read back" }
+            EditBackups(this).replace(media, copy)
+        }.isSuccess
+    } finally {
+        copy.delete()
+    }
 }
 
 /** Sets when the photo in [file] was taken, in its own date fields. */
